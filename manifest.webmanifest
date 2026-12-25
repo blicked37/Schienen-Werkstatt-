@@ -1,0 +1,18 @@
+{
+  "id": "/schienen-werkstatt/",
+  "name": "Schienen-Werkstatt",
+  "short_name": "Schienen",
+  "description": "Holzeisenbahn-Strecken planen und alle Teile als STL für den 3D-Drucker holen.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#1f4e79",
+  "theme_color": "#e2412f",
+  "lang": "de",
+  "icons": [
+    {"src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any"},
+    {"src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any"},
+    {"src": "icons/maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable"}
+  ]
+}

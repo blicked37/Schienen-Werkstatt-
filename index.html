@@ -1,0 +1,1199 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content">
+<meta name="theme-color" content="#e2412f">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>Schienen-Werkstatt</title>
+<meta name="claude:search" content="Planer und Generator für Holzeisenbahn-Schienen im Brio-Maß. Man steckt Geraden, Kurven, Weichen, Kreuzungen, Rampen, Brücken, Drehscheibe, Bahnübergang, Garage und Bahnhof zu einer Strecke zusammen, sieht sie von oben oder in 3D und lädt alle Teile samt Brückenpfeilern als STL-Dateien für den 3D-Drucker herunter. Maße, Radien und Verbinder sind einstellbar. Ein Bestand der vorhandenen Teile wird von der Stückliste abgezogen, sodass nur Fehlendes gedruckt wird.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600&family=Nunito:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#f4f6f9,#11161d);--panel:light-dark(#ffffff,#19212b);--ink:light-dark(#1b2430,#e7ecf2);--mute:light-dark(#5b6878,#9aa8b8);--line:light-dark(#d9e0e8,#2c3846);--tisch:light-dark(#1f4e79,#14324f);--holz:#e3c48d;--rille:#b08850;--rot:#e2412f;--gelb:#f5c431;--blau:#2f7fd1}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Nunito,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:Fredoka,Nunito,sans-serif;font-weight:600;line-height:1.1;margin:0}
+button,select,input{font:inherit;color:inherit}
+button{min-height:40px;padding:6px 12px;border-radius:10px;border:1px solid var(--line);background:var(--panel);cursor:pointer}
+button:hover{border-color:var(--blau)}button:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid var(--blau);outline-offset:1px}
+button.haupt{background:var(--rot);border-color:var(--rot);color:#fff;font-weight:700}
+button:disabled{opacity:.45;cursor:default}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+header{display:flex;flex-wrap:wrap;gap:8px 20px;align-items:center;padding:12px 16px;background:var(--rot);color:#fff}
+header h1{font-size:30px}header p{margin:0;font-size:14px;opacity:.92;flex:1 1 280px}
+nav{display:flex;gap:6px}nav button{background:transparent;border-color:rgba(255,255,255,.55);color:#fff}
+nav button[aria-selected=true]{background:#fff;color:var(--rot);font-weight:700}
+</style>
+<header>
+  <h1>Schienen<span class="lang">-Werkstatt</span></h1>
+  <p>Strecke für die Holzeisenbahn zusammenstecken und alle Teile als STL für den 3D-Drucker holen. Brio-kompatibel, alle Maße einstellbar.</p>
+  <nav role="tablist">
+    <button role="tab" id="tab-strecke" aria-selected="true">Strecke</button>
+    <button role="tab" id="tab-teil" aria-selected="false">Teil bauen</button>
+    <button role="tab" id="tab-masse" aria-selected="false">Maße</button>
+  </nav>
+</header>
+
+<style>
+main{display:grid;grid-template-columns:minmax(0,1fr) 340px;min-height:calc(100vh - 66px)}
+@media(max-width:860px){main{grid-template-columns:minmax(0,1fr)}}
+#buehne{position:relative;background:var(--tisch);min-height:62vh;overflow:hidden;touch-action:none}
+#plan,#drei{position:absolute;inset:0;width:100%;height:100%}
+#drei{display:none}
+#buehne.drei #plan{display:none}#buehne.drei #drei{display:block}
+.ansicht{position:absolute;top:10px;left:10px;display:flex;gap:6px;z-index:2}
+.ansicht button{background:rgba(255,255,255,.92);color:#1b2430;border:0}
+.ansicht button[aria-pressed=true]{background:var(--gelb);font-weight:700}
+#hinweis{position:absolute;left:10px;bottom:10px;right:10px;color:#fff;font-size:14px;text-shadow:0 1px 2px #0008;pointer-events:none}
+aside{background:var(--panel);border-left:1px solid var(--line);padding:14px 16px 24px;display:flex;flex-direction:column;gap:14px;overflow:auto;max-height:calc(100vh - 66px)}
+@media(max-width:860px){aside{border-left:0;border-top:1px solid var(--line);max-height:none}}
+aside h2{font-size:20px}aside h3{font-size:16px;margin-bottom:6px}
+.klein{font-size:13px;color:var(--mute);margin:0}
+.reihe{display:flex;flex-wrap:wrap;gap:6px}
+.katalog{display:grid;grid-template-columns:repeat(auto-fill,minmax(92px,1fr));gap:8px}
+.katalog button{display:flex;flex-direction:column;align-items:center;gap:2px;padding:6px 4px;font-size:13px;line-height:1.2;min-height:92px}
+.katalog svg{width:64px;height:48px}
+table{width:100%;border-collapse:collapse;font-size:14px}
+.katalog button{position:relative}.frei{position:absolute;top:3px;right:3px;min-width:20px;padding:1px 5px;border-radius:10px;background:#2f8f4e;color:#fff;font:700 11px/16px system-ui;font-style:normal}
+.frei.leer{background:#9aa0a6}.frei[hidden]{display:none}
+.zahl{display:flex;align-items:center;gap:4px;justify-content:flex-end}.zahl button{min-width:30px;min-height:30px;padding:0 6px}
+.ok{color:#2f8f4e}.fehlt{color:#c0392b;font-weight:700}td,th{padding:5px 4px;border-bottom:1px solid var(--line);text-align:left}td.n{text-align:right;font-weight:700}
+label.feld{display:grid;grid-template-columns:minmax(0,1fr) 110px;align-items:center;gap:8px;font-size:15px}
+label.feld input,label.feld select{min-height:40px;padding:4px 8px;border:1px solid var(--line);border-radius:8px;background:var(--bg);font-size:16px;width:100%}
+.felder{display:grid;gap:8px}
+.meldung{font-size:14px;padding:8px 10px;border-radius:8px;background:light-dark(#fff4d6,#3a3010);display:none}
+.meldung.an{display:block}
+.handy{display:none}
+@media(max-width:860px){
+  body{height:100dvh;display:flex;flex-direction:column;overflow:hidden}
+  header{padding:6px 10px;gap:6px 10px;flex-wrap:nowrap}header h1{font-size:19px;white-space:nowrap}header p{display:none}
+  nav{margin-left:auto;gap:4px}nav button{min-height:40px;padding:4px 9px;font-size:15px;white-space:nowrap}
+  #t-aktion{position:sticky;bottom:-16px;background:var(--panel);padding:8px 0;margin-bottom:-8px;z-index:1}
+  main{flex:1;min-height:0;grid-template-rows:minmax(0,1fr) auto}
+  #buehne{min-height:0;height:auto}
+  aside{max-height:min(48dvh,460px);padding:10px 12px calc(16px + env(safe-area-inset-bottom));gap:10px}
+  aside h2,.intro{display:none}
+  .handy{display:block}
+  button{min-height:44px}
+  .ansicht{top:8px;left:8px;right:8px;flex-wrap:wrap}.ansicht button{min-height:40px;padding:4px 11px}
+  #hinweis{font-size:13px;bottom:8px}
+  .katalog{display:flex;overflow-x:auto;scroll-snap-type:x proximity;gap:6px;padding-bottom:4px;margin:0 -12px;padding-inline:12px;scrollbar-width:thin}
+  .katalog button{flex:0 0 80px;min-height:84px;scroll-snap-align:start;font-size:12px}
+  .katalog svg{width:56px;height:42px}
+  #wahl .reihe{flex-wrap:nowrap;overflow-x:auto}#wahl .reihe button{flex:1 0 auto}
+  label.feld{grid-template-columns:minmax(0,1fr) 130px}
+}
+@media(max-width:440px){.lang{display:none}}
+</style>
+<main>
+  <section id="buehne" aria-label="Arbeitsfläche">
+    <div class="ansicht">
+      <button id="v2d" aria-pressed="true">Von oben</button>
+      <button id="v3d" aria-pressed="false">3D</button>
+      <button id="zplus" aria-label="Vergrößern">+</button>
+      <button id="zminus" aria-label="Verkleinern">−</button>
+      <button id="zfit">Alles zeigen</button>
+    </div>
+    <svg id="plan" role="img" aria-label="Strecke von oben"></svg>
+    <canvas id="drei"></canvas>
+    <div id="hinweis"></div>
+  </section>
+
+  <aside>
+    <div id="p-strecke">
+      <div class="felder">
+        <div>
+          <h2>Teile anstecken</h2>
+          <p class="klein intro">Gelben Punkt antippen (offenes Ende), dann ein Teil wählen. Ein Teil antippen zum Bearbeiten.</p>
+        </div>
+        <div class="katalog" id="katalog"></div>
+        <div id="wahl">
+          <h3>Ausgewähltes Teil</h3>
+          <div class="reihe">
+            <button id="b-spiegel" title="Links/rechts tauschen">Spiegeln</button>
+            <button id="b-seite" title="Mit dem anderen Ende anschließen">Andere Seite</button>
+            <button id="b-dreh" title="Um 15° drehen">Drehen</button>
+            <button id="b-weg">Löschen</button>
+          </div>
+        </div>
+        <div class="reihe">
+          <button id="b-undo">Rückgängig</button>
+          <button id="b-leer">Alles löschen</button>
+          <button id="b-beispiel">Beispielstrecke</button>
+        </div>
+        <div class="meldung" id="m-strecke"></div>
+        <div>
+          <h3>Stückliste</h3>
+          <table><tbody id="liste"></tbody></table>
+          <p class="klein" id="liste-info"></p>
+        </div>
+        <div class="reihe">
+          <button class="haupt" id="b-zip-fehlt">Nur fehlende Teile (ZIP)</button>
+          <button id="b-zip">Alle Teile (ZIP)</button>
+          <button id="b-json">Strecke sichern</button>
+          <label class="klein" style="display:flex;align-items:center;gap:6px"><input type="file" id="f-json" accept=".json" style="max-width:150px"> laden</label>
+        </div>
+        <div>
+          <h3>Mein Bestand</h3>
+          <p class="klein">Teile, die du schon hast. Sie werden von der Stückliste abgezogen; die grüne Zahl im Katalog zeigt, wie viele davon noch frei sind.</p>
+          <table><tbody id="bestand"></tbody></table>
+          <div class="reihe"><select id="b-neu" style="flex:1;min-width:0"></select><button id="b-neu-dazu">Hinzufügen</button></div>
+          <div class="reihe">
+            <button id="b-gedruckt" title="Zählt die Teile, die noch fehlen, zum Bestand dazu">Fehlende sind gedruckt</button>
+            <button id="b-alles-da" title="Alle Teile dieser Strecke als vorhanden eintragen">Ganze Strecke ist vorhanden</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div id="p-teil" hidden>
+      <div class="felder">
+        <div class="intro"><h2>Teil bauen</h2><p class="klein">Werte ändern, das Teil erscheint sofort in 3D.</p></div>
+        <label class="feld">Vorlage<select id="t-vorlage"></select></label>
+        <label class="feld">Name<input id="t-name"></label>
+        <label class="feld">Art<select id="t-typ">
+          <option value="gerade">Gerade</option><option value="kurve">Kurve</option><option value="weiche">Weiche</option>
+          <option value="kreuzung">Kreuzung</option><option value="rampe">Rampe</option><option value="drehscheibe">Drehscheibe</option>
+          <option value="garage">Garage</option><option value="bahnhof">Bahnhof</option><option value="uebergang">Bahnübergang</option><option value="pfeiler">Brückenpfeiler</option>
+        </select></label>
+        <div class="felder" id="t-felder"></div>
+        <div class="reihe" id="t-aktion">
+          <button class="haupt" id="t-stl">STL herunterladen</button>
+          <button id="t-katalog">In den Katalog</button>
+        </div>
+        <div class="reihe" id="t-zub"></div>
+        <div class="meldung" id="m-teil"></div>
+        <p class="klein" id="t-info"></p>
+      </div>
+    </div>
+
+    <div id="p-masse" hidden>
+      <div class="felder">
+        <div><h2>Maße</h2><p class="klein">Richtwerte für Brio-kompatible Schienen. Bitte an einem echten Teil nachmessen und zuerst ein kurzes Stück testdrucken.</p></div>
+        <div class="felder" id="m-felder"></div>
+        <div class="reihe"><button id="m-reset">Auf Richtwerte zurück</button></div>
+      </div>
+    </div>
+  </aside>
+</main>
+
+<script src="./vendor/polygon-clipping.umd.min.js"></script>
+<script src="./vendor/jszip.min.js"></script>
+<script type="importmap">
+{"imports":{"three":"./vendor/three/three.module.min.js","three/addons/":"./vendor/three/addons/"}}
+</script>
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { STLExporter } from 'three/addons/exporters/STLExporter.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { TessellateModifier } from 'three/addons/modifiers/TessellateModifier.js';
+import { Font } from 'three/addons/loaders/FontLoader.js';
+const TOUCH = matchMedia('(pointer: coarse)').matches;
+{
+const PC = window.polygonClipping;
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+// ---------------------------------------------------------------- Maße
+const RICHT = {B:40, H:12, rb:6, rt:3, ra:26, kd:11.6, ue:17.5, hb:6.2, sp:0.3, beid:1};
+const MASS_FELDER = [
+  ['B','Schienenbreite (mm)'],['H','Schienenhöhe (mm)'],['rb','Rillenbreite (mm)'],['rt','Rillentiefe (mm)'],
+  ['ra','Rillenabstand Mitte–Mitte (mm)'],['kd','Zapfenkopf Ø (mm)'],['ue','Zapfen-Überstand gesamt (mm)'],
+  ['hb','Zapfenhals Breite (mm)'],['sp','Spiel im Loch je Seite (mm)'],['beid','Rillen beidseitig (1 = ja)']];
+let M = {...RICHT};
+
+// ---------------------------------------------------------------- Katalog
+const START_KATALOG = [
+  {id:'g216', name:'Gerade lang', typ:'gerade', L:216, enden:'f-m'},
+  {id:'g144', name:'Gerade mittel', typ:'gerade', L:144, enden:'f-m'},
+  {id:'g108', name:'Gerade kurz', typ:'gerade', L:108, enden:'f-m'},
+  {id:'g54', name:'Gerade mini', typ:'gerade', L:54, enden:'f-m'},
+  {id:'k182', name:'Kurve groß', typ:'kurve', R:182, W:45, enden:'f-m'},
+  {id:'k90', name:'Kurve klein', typ:'kurve', R:90, W:45, enden:'f-m'},
+  {id:'w1', name:'Weiche', typ:'weiche', art:'einseitig', L:144, R:182, W:45, enden:'f-m'},
+  {id:'wy', name:'Y-Weiche', typ:'weiche', art:'y', L:144, R:182, W:30, enden:'f-m'},
+  {id:'kr', name:'Kreuzung', typ:'kreuzung', L:144, W:90, enden:'f-m'},
+  {id:'ra', name:'Rampe hoch', typ:'rampe', L:216, h:64, voll:1, enden:'f-m'},
+  {id:'rab', name:'Rampe runter', typ:'rampe', L:216, h:64, voll:1, enden:'m-f', eingang:1},
+  {id:'br', name:'Brücke', typ:'gerade', L:216, gel:1, enden:'f-m'},
+  {id:'gb', name:'Gitterbrücke', typ:'gerade', L:216, gel:2, enden:'f-m'},
+  {id:'hb', name:'Hängebrücke', typ:'gerade', L:216, gel:3, enden:'f-m'},
+  {id:'bu', name:'Bahnübergang', typ:'uebergang', L:144, strasse:56, rampe:40, enden:'f-m'},
+  {id:'ds', name:'Drehscheibe', typ:'drehscheibe', n:8, Rp:90, enden:'f'},
+  {id:'ga', name:'Garage', typ:'garage', L:216, breite:64, hoehe:78, enden:'f'},
+  {id:'bh', name:'Bahnhof', typ:'bahnhof', L:216, tiefe:50, hoehe:24, haus:1, hb:72, ht:36, hh:44, schraege:30, baeume:2, schild:1, ort:'Holzhausen', enden:'f-m'},
+  {id:'bs', name:'Bahnsteig', typ:'bahnhof', L:216, tiefe:50, hoehe:24, haus:0, hb:72, ht:36, hh:44, schraege:30, baeume:3, schild:0, ort:'', enden:'f-m'},
+];
+let katalog = START_KATALOG.map(k => ({...k}));
+
+// ---------------------------------------------------------------- Teil-Geometrie (Maße in mm, Z oben)
+function linie(L, x0 = 0, y0 = 0, h = 0) {
+  const n = Math.max(2, Math.ceil(L / 4) + 1), p = [];
+  for (let i = 0; i < n; i++) { const s = L * i / (n - 1); p.push([x0 + Math.cos(h) * s, y0 + Math.sin(h) * s, h]); }
+  return p;
+}
+function bogen(R, Wg, dir) {            // dir +1 links, −1 rechts
+  const W = Wg * Math.PI / 180, n = Math.max(3, Math.ceil(Wg / 1.5) + 1), p = [];
+  for (let i = 0; i < n; i++) { const t = W * i / (n - 1); p.push([R * Math.sin(t), dir * R * (1 - Math.cos(t)), dir * t]); }
+  return p;
+}
+function ende(spec, i) { const e = (spec.enden || 'f-m').split('-'); return e[i] === 'm' ? 'm' : 'f'; }
+
+function aufbau(spec) {
+  const pfade = [], con = [];
+  const anP = (p, tA, tB) => {
+    pfade.push(p);
+    const a = p[0], b = p[p.length - 1];
+    con.push({x:a[0], y:a[1], a:a[2] + Math.PI, t:tA, z:0});
+    if (tB) con.push({x:b[0], y:b[1], a:b[2], t:tB, z:0});
+  };
+  const tA = ende(spec, 0), tB = ende(spec, 1);
+  if (spec.typ === 'gerade' || spec.typ === 'rampe') anP(linie(spec.L), tA, tB);
+  else if (spec.typ === 'kurve') anP(bogen(spec.R, spec.W, 1), tA, tB);
+  else if (spec.typ === 'weiche') {
+    if (spec.art === 'y') { anP(bogen(spec.R, spec.W, 1), tA, tB); const p = bogen(spec.R, spec.W, -1); pfade.push(p); const b = p[p.length-1]; con.push({x:b[0], y:b[1], a:b[2], t:tB, z:0}); }
+    else { anP(linie(spec.L), tA, tB); const p = bogen(spec.R, spec.W, -1); pfade.push(p); const b = p[p.length-1]; con.push({x:b[0], y:b[1], a:b[2], t:tB, z:0}); }
+  } else if (spec.typ === 'kreuzung') {
+    anP(linie(spec.L), tA, tB);
+    const w = spec.W * Math.PI / 180, h = spec.L / 2;
+    anP(linie(spec.L, h - Math.cos(w) * h, -Math.sin(w) * h, w), tA, tB);
+  }
+  else if (spec.typ === 'bahnhof' || spec.typ === 'uebergang') anP(linie(spec.L), tA, tB);
+  else if (spec.typ === 'garage') { pfade.push(linie(spec.L)); con.push({x: 0, y: 0, a: Math.PI, t: tA, z: 0}); }
+  else if (spec.typ === 'drehscheibe') {
+    const ri = spec.Rp - 2, ro = spec.Rp + 22;
+    for (let k = 0; k < spec.n; k++) {
+      const w = 2 * Math.PI * k / spec.n, p = linie(ro - ri, Math.cos(w) * ri, Math.sin(w) * ri, w), b = p[p.length - 1];
+      pfade.push(p); con.push({x: b[0], y: b[1], a: w, t: tA, z: 0});
+    }
+  }
+  if (spec.typ === 'rampe') con[1].z = spec.h;
+  return {pfade, con};
+}
+
+function versatz(p, d0, d1, ext = 0) {
+  const L = [], R = [];
+  p.forEach(([x, y, h], i) => {
+    let e = 0; if (i === 0) e = -ext; if (i === p.length - 1) e = ext;
+    const cx = x + Math.cos(h) * e, cy = y + Math.sin(h) * e, nx = -Math.sin(h), ny = Math.cos(h);
+    L.push([cx + nx * d1, cy + ny * d1]); R.push([cx + nx * d0, cy + ny * d0]);
+  });
+  return [[...L, ...R.reverse()]];
+}
+function kreis(cx, cy, r, n = 36) { const q = []; for (let i = 0; i < n; i++) { const t = 2 * Math.PI * i / n; q.push([cx + r * Math.cos(t), cy + r * Math.sin(t)]); } return [q]; }
+function rechteck(s0, s1, w) { return [[[s0, -w / 2], [s1, -w / 2], [s1, w / 2], [s0, w / 2]]]; }
+function lege(poly, c) {       // lokale Verbinder-Form (s = nach außen) an den Verbinder legen
+  const ca = Math.cos(c.a), sa = Math.sin(c.a);
+  return poly.map(r => r.map(([s, q]) => [c.x + ca * s - sa * q, c.y + sa * s + ca * q]));
+}
+function verbinderFormen(c) {
+  const m = M.ue - M.kd / 2;
+  if (c.t === 'm') return {plus: [lege(rechteck(-1, m, M.hb), c), lege(kreis(m, 0, M.kd / 2), c)], minus: []};
+  return {plus: [], minus: [lege(rechteck(1, -m, M.hb + 2 * M.sp), c), lege(kreis(-m, 0, M.kd / 2 + M.sp), c)]};
+}
+
+const cache = new Map();
+function schluessel(spec) {
+  const {name, id, eingang, ...rest} = spec;
+  return JSON.stringify(rest);
+}
+function umriss(spec) {        // Grundriss (MultiPolygon) und Rillen, gecacht
+  const k = 'u' + schluessel(spec) + JSON.stringify(M);
+  if (cache.has(k)) return cache.get(k);
+  let r;
+  if (spec.typ === 'pfeiler') {
+    r = {fuss: PC.union(rechteck(-30, 30, 46)), rillen: [], pfade: [], con: []};
+  } else {
+    const {pfade, con} = aufbau(spec);
+    const baender = pfade.map(p => versatz(p, -M.B / 2, M.B / 2));
+    const plus = [], minus = [];
+    con.forEach(c => { const f = verbinderFormen(c); plus.push(...f.plus); minus.push(...f.minus); });
+    const zusatz = spec.typ === 'drehscheibe' ? [kreis(0, 0, spec.Rp + 12, 96)] : [];
+    let fuss = PC.union(...baender, ...plus, ...zusatz);
+    if (minus.length) fuss = PC.difference(fuss, ...minus);
+    const rb = [];
+    pfade.forEach(p => [-M.ra / 2, M.ra / 2].forEach(c => rb.push(versatz(p, c - M.rb / 2, c + M.rb / 2, 0.01))));
+    let rillen = PC.intersection(PC.union(...rb), fuss);
+    const wand = spec.gel ? pfade.map(p => [versatz(p, M.B / 2 - 3, M.B / 2), versatz(p, -M.B / 2, -M.B / 2 + 3)]).flat() : [];
+    r = {fuss, rillen, pfade, con, wand: wand.length ? PC.union(...wand) : null, deko: []};
+    if (spec.typ === 'drehscheibe') {
+      const grube = kreis(0, 0, spec.Rp, 96);
+      r.rillen = PC.difference(rillen, grube); r.grube = grube;
+      const br = bruecke2d(spec);
+      r.deko = [{mp: PC.union(grube), f: '#6b4f2a'}, {mp: br.band, f: '#f0d6a4'}, {mp: br.rillen, f: '#a77d45'}];
+    }
+    if (spec.typ === 'garage') {
+      const g = garageMass(spec);
+      r.platte = PC.union([[[g.x0, -g.yp], [spec.L + 3, -g.yp], [spec.L + 3, g.yp], [g.x0, g.yp]]]);
+      r.zeichnung = PC.union(fuss, r.platte);
+      r.deko = [{mp: PC.union([[[g.x0 - 4, -g.yd], [spec.L + 7, -g.yd], [spec.L + 7, g.yd], [g.x0 - 4, g.yd]]]), f: '#b5483a', o: .85}];
+    }
+    if (spec.typ === 'bahnhof') {
+      const b = bahnhofMass(spec), yb = M.B / 2 + spec.tiefe;
+      r.bahnsteig = PC.union(rechteckXY(0.5, spec.L - 0.5, M.B / 2, yb));
+      r.zeichnung = PC.union(fuss, r.bahnsteig, ...(spec.schraege ? [rechteckXY(0.5, spec.L - 0.5, yb, yb + spec.schraege)] : []));
+      r.deko = [{mp: PC.union(rechteckXY(0.5, spec.L - 0.5, M.B / 2 + 5, M.B / 2 + 7)), f: '#ffffff'}];
+      if (spec.schraege) r.deko.push({mp: PC.union(rechteckXY(0.5, spec.L - 0.5, yb, yb + spec.schraege)), f: '#c9a56a'});
+      b.haeuser.forEach(x => r.deko.push({mp: PC.union(rechteckXY(x - b.hb / 2 - 5, x + b.hb / 2 + 5, b.dy0, b.hy1 + 4)), f: '#b5483a', o: .85}));
+      b.baeume.forEach(([x, y]) => r.deko.push({mp: PC.union(kreis(x, y, 9, 20)), f: '#4f8a3c'}));
+      if (b.schild) r.deko.push({mp: PC.union(rechteckXY(b.sx - b.sw / 2, b.sx + b.sw / 2, b.sy, b.sy + 4.6)), f: '#1b4f9c'});
+    }
+    if (spec.typ === 'uebergang') {
+      const sw = spec.strasse, rs = PC.union(rechteckXY(spec.L / 2 - sw / 2, spec.L / 2 + sw / 2, -M.B / 2 - spec.rampe, M.B / 2 + spec.rampe));
+      r.zeichnung = PC.union(fuss, rs);
+      r.deko = [{mp: PC.difference(rs, rillen), f: '#8b9097'},
+        {mp: PC.union(...[-1, 1].map(v => rechteckXY(spec.L / 2 - 1, spec.L / 2 + 1, v > 0 ? M.B / 2 + 4 : -M.B / 2 - spec.rampe + 4, v > 0 ? M.B / 2 + spec.rampe - 4 : -M.B / 2 - 4))), f: '#ffffff'}];
+    }  }
+  cache.set(k, r);
+  return r;
+}
+
+function formen(mp) {
+  return mp.map(poly => {
+    const s = new THREE.Shape(poly[0].map(([x, y]) => new THREE.Vector2(x, y)));
+    poly.slice(1).forEach(h => s.holes.push(new THREE.Path(h.map(([x, y]) => new THREE.Vector2(x, y)))));
+    return s;
+  });
+}
+function extr(mp, z0, z1) {
+  if (!mp.length) return null;
+  const g = new THREE.ExtrudeGeometry(formen(mp), {depth: z1 - z0, bevelEnabled: false, curveSegments: 1});
+  g.translate(0, 0, z0);
+  return g.index ? g.toNonIndexed() : g;
+}
+function kasten(x0, x1, y0, y1, z0, z1) {
+  const g = new THREE.BoxGeometry(x1 - x0, y1 - y0, z1 - z0);
+  g.translate((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2);
+  return g.toNonIndexed();
+}
+function pfeilerGeo(h) {
+  const t = [kasten(-30, 30, -23, 23, 0, 4), kasten(-15, 15, -22, 22, 4, h)];
+  const y = M.B / 2 + M.sp;
+  t.push(kasten(-15, 15, y, y + 3, h, h + 5), kasten(-15, 15, -y - 3, -y, h, h + 5));
+  t.push(kasten(-10, 10, -22.5, 22.5, h * 0.25, h * 0.25 + 3));    // Zierleiste
+  return mergeGeometries(t.map(g => { g.deleteAttribute('uv'); return g; }));
+}
+function rechteckXY(x0, x1, y0, y1) { return [[[x0, y0], [x1, y0], [x1, y1], [x0, y1]]]; }
+function zyl(r, z0, z1, x = 0, y = 0) {
+  const g = new THREE.CylinderGeometry(r, r, z1 - z0, 24); g.rotateX(Math.PI / 2); g.translate(x, y, (z0 + z1) / 2);
+  return g.toNonIndexed();
+}
+const MAT_SEITE_Y = new THREE.Matrix4().set(1, 0, 0, 0, 0, 0, -1, 0, 0, 1, 0, 0, 0, 0, 0, 1);   // Form (x,z) → Wand quer zu y
+const MAT_SEITE_X = new THREE.Matrix4().set(0, 0, 1, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 1);    // Form (y,z) → Wand quer zu x
+function wandXZ(x0, x1, z0, z1, y0, d, loecher) {        // Wand in der x-z-Ebene mit Öffnungen, Dicke d ab y0
+  let mp = PC.union(rechteckXY(x0, x1, z0, z1));
+  if (loecher.length) mp = PC.difference(mp, ...loecher.map(([a, b, c, e]) => rechteckXY(a, b, c, e)));
+  const g = extr(mp, 0, d); g.applyMatrix4(MAT_SEITE_Y); g.translate(0, y0 + d, 0); return g;
+}
+function wandYZ(y0, y1, z0, z1, x0, d, loecher) {
+  let mp = PC.union(rechteckXY(y0, y1, z0, z1));
+  if (loecher.length) mp = PC.difference(mp, ...loecher.map(([a, b, c, e]) => rechteckXY(a, b, c, e)));
+  const g = extr(mp, 0, d); g.applyMatrix4(MAT_SEITE_X); g.translate(x0, 0, 0); return g;
+}
+function giebel(x0, x1, y0, y1, z0, neigung) {          // Satteldach-Prisma, First entlang x
+  const w = (y1 - y0) / 2, h = w * Math.tan(neigung * Math.PI / 180), ym = (y0 + y1) / 2;
+  const g = extr([[[[y0, 0], [y1, 0], [ym, h]]]], 0, x1 - x0); g.applyMatrix4(MAT_SEITE_X); g.translate(x0, 0, z0); return g;
+}
+function dachMitLoechern(x0, x1, y0, y1, d, stifte) {   // Dachplatte; unten Löcher für die Stifte der Wände
+  const p = PC.union(rechteckXY(x0, x1, y0, y1));
+  const l = stifte.length ? PC.difference(p, ...stifte.map(([x, y]) => kreis(x, y, 1.2 + M.sp + 0.1, 16))) : p;
+  return [extr(l, 0, 2.6), extr(p, 2.6, d)];
+}
+function bruecke2d(spec) {
+  const r = spec.Rp - 1.2, band = PC.intersection(rechteck(-spec.Rp, spec.Rp, M.B), kreis(0, 0, r, 96));
+  const rr = PC.union(...[-M.ra / 2, M.ra / 2].map(c => rechteckXY(-spec.Rp, spec.Rp, c - M.rb / 2, c + M.rb / 2)));
+  return {band, rillen: PC.intersection(rr, band)};
+}
+function garageMass(spec) {
+  const wi = spec.breite / 2;
+  return {x0: 20, wi, yp: wi + 5, yd: wi + 7,
+    stifte: [[21.5, wi + 1.5], [21.5, -wi - 1.5], [spec.L + 1.5, wi + 1.5], [spec.L + 1.5, -wi - 1.5]]};
+}
+function bahnhofMass(spec) {
+  const n = Math.max(0, Math.round(+spec.haus || 0)), hb = spec.hb ?? 72, ht = spec.ht ?? 36, hh = spec.hh ?? 44, t = 2.5;
+  const yb = M.B / 2 + spec.tiefe, hy0 = yb - 4 - ht, hy1 = yb - 4, sw = 56;
+  const nb = Math.max(0, Math.round(+spec.baeume || 0)), schild = !!spec.schild;
+  const xa = schild ? sw + 10 : 4, xe = spec.L - (nb ? nb * 16 + 4 : 4), zone = Math.max(1, xe - xa);
+  const haeuser = Array.from({length: n}, (_, i) => xa + zone * (i + 0.5) / n);
+  const baeume = Array.from({length: nb}, (_, i) => [spec.L - 12 - i * 16, yb - 10 - (i % 2) * 14]);
+  const sx = sw / 2 + 6, sy = yb - 9;
+  const pfosten = schild ? [[sx - sw / 2 + 1.5, sy + 2.3], [sx + sw / 2 - 1.5, sy + 2.3]] : [];
+  const fuehrung = haeuser.flatMap(x => [[x - hb / 2 + t + 2.2, hy0 + t + 2.2], [x + hb / 2 - t - 2.2, hy1 - t - 2.2]]);
+  return {n, hb, ht, hh, t, yb, hy0, hy1, dy0: M.B / 2 + 1, haeuser, baeume, schild, sw, sx, sy, pfosten, fuehrung,
+    loecher: [...baeume, ...pfosten]};
+}
+function hausMass(e) {             // Häuschen lokal: x mittig, y 0..ht
+  const hb = e.hb, ht = e.ht, hh = e.hh, t = 2.5;
+  return {hb, ht, hh, t, stifte: [[-hb / 2 + t / 2, t / 2], [hb / 2 - t / 2, t / 2], [-hb / 2 + t / 2, ht - t / 2], [hb / 2 - t / 2, ht - t / 2]]};
+}
+function strang(pts, w) {          // Linienzug [x,y] → Band der Breite w
+  const p = pts.map((q, i) => { const a = pts[Math.max(0, i - 1)], b = pts[Math.min(pts.length - 1, i + 1)]; return [q[0], q[1], Math.atan2(b[1] - a[1], b[0] - a[0])]; });
+  return versatz(p, -w / 2, w / 2);
+}
+function einruecken(poly, d) {     // konvexes Vieleck (gegen Uhrzeiger) nach innen versetzen, d je Kante
+  const n = poly.length, L = [];
+  for (let i = 0; i < n; i++) {
+    const [ax, ay] = poly[i], [bx, by] = poly[(i + 1) % n], l = Math.hypot(bx - ax, by - ay), nx = -(by - ay) / l, ny = (bx - ax) / l, dd = Array.isArray(d) ? d[i] : d;
+    L.push([ax + nx * dd, ay + ny * dd, bx - ax, by - ay]);
+  }
+  return L.map((a, i) => { const b = L[(i + 1) % n], det = a[2] * b[3] - a[3] * b[2], t = ((b[0] - a[0]) * b[3] - (b[1] - a[1]) * b[2]) / det; return [a[0] + a[2] * t, a[1] + a[3] * t]; });
+}
+function platteXZ(mp, y0, y1) { const g = extr(mp, 0, y1 - y0); if (!g) return null; g.applyMatrix4(MAT_SEITE_Y); g.translate(0, y1, 0); return g; }
+function gitterForm(L, h) {        // Fachwerk-Seitenwand (x, z ab Deck)
+  const np = Math.max(2, Math.round((L - 2) / 40)), pw = (L - 2) / np, x0 = 1;
+  let mp = PC.union([[[x0, 0], [L - 1, 0], [L - 1 - pw / 2, h], [x0 + pw / 2, h]]]);
+  const loch = [];
+  for (let i = 0; i < np; i++) loch.push([einruecken([[x0 + i * pw, 0], [x0 + (i + 1) * pw, 0], [x0 + (i + 0.5) * pw, h]], [2.4, 1.6, 1.6])]);
+  for (let i = 0; i < np - 1; i++) loch.push([einruecken([[x0 + (i + 1) * pw, 0], [x0 + (i + 1.5) * pw, h], [x0 + (i + 0.5) * pw, h]], [1.6, 3, 1.6])]);
+  return PC.difference(mp, ...loch);
+}
+function haengeForm(L, h) {        // Hängebrücke: Pylone, Tragseil, Hänger
+  const t1 = L * 0.2, t2 = L * 0.8, xm = L / 2, half = (t2 - t1) / 2, top = h - 4, tief = 7;
+  const z = x => tief + (top - tief) * ((x - xm) / half) ** 2;
+  const seil = []; for (let i = 0; i <= 32; i++) { const x = t1 + (t2 - t1) * i / 32; seil.push([x, z(x)]); }
+  const teile = [strang(seil, 3), strang([[1.5, 2.5], [t1, top]], 3), strang([[t2, top], [L - 1.5, 2.5]], 3),
+    rechteckXY(t1 - 3.5, t1 + 3.5, 0, h), rechteckXY(t2 - 3.5, t2 + 3.5, 0, h), rechteckXY(1, L - 1, 0, 4)];
+  const nh = Math.max(3, Math.round((t2 - t1) / 16));
+  for (let i = 1; i < nh; i++) { const x = t1 + (t2 - t1) * i / nh; teile.push(rechteckXY(x - 0.8, x + 0.8, 0, z(x) + 1)); }
+  return PC.union(...teile);
+}
+let SCHRIFT = null;
+function zubehoer(spec) {                                // Zusatzteile: [art, Name, x, y, z, eigene Maße]
+  if (spec.typ === 'drehscheibe') return [['drehbruecke', 'Drehbrücke', 0, 0, 3]];
+  if (spec.typ === 'garage') return [['garage_waende', 'Garage: Wände', 0, 0, 4], ['garage_dach', 'Garage: Dach (abnehmbar)', 0, 0, 4 + spec.hoehe]];
+  if (spec.typ === 'bahnhof') {
+    const b = bahnhofMass(spec), hs = spec.hoehe, l = [], e = {hb: b.hb, ht: b.ht, hh: b.hh};
+    b.haeuser.forEach(x => {
+      l.push(['haus', `Bahnhofshäuschen ${b.hb} mm`, x, b.hy0, hs, e]);
+      l.push(['haus_dach', `Häuschen-Dach ${b.hb} mm (abnehmbar)`, x, b.hy0, hs + b.hh, {...e, vor: +(b.hy0 - b.dy0).toFixed(1)}]);
+    });
+    b.baeume.forEach(([x, y]) => l.push(['baum', 'Baum', x, y, hs, {}]));
+    if (b.schild) {
+      l.push(['schild', 'Ortsschild: Halter', b.sx, b.sy, hs, {sw: b.sw}]);
+      l.push(['schild_einsatz', `Ortsschild: Einsatz „${spec.ort || 'leer'}“`, b.sx, b.sy + 1.2 + M.sp, hs + 25, {sw: b.sw, ort: spec.ort || '', f: SCHRIFT ? 1 : 0}]);
+    }
+    return l;
+  }
+  return [];
+}
+function zubSpec(spec, z) {
+  if (z[5]) return {typ: 'zub', art: z[0], eltern: z[5]};
+  const {name: _n, id: _i, eingang: _e, gespiegelt: _g, ...el} = spec;
+  return {typ: 'zub', art: z[0], eltern: el};
+}
+function zubGeo(sp, art) {
+  const t = [];
+  if (art === 'drehbruecke') {
+    const br = bruecke2d(sp), hb = M.H - 3 - 0.3;
+    t.push(extr(PC.difference(br.band, kreis(0, 0, 4 + M.sp, 24)), 0, 3), extr(br.band, 3, hb - M.rt), extr(PC.difference(br.band, br.rillen), hb - M.rt, hb));
+  } else if (art === 'garage_waende') {
+    const g = garageMass(sp), L = sp.L, hw = sp.hoehe, n = Math.max(1, Math.floor((L - g.x0) / 60)), fe = [];
+    for (let i = 0; i < n; i++) { const c = g.x0 + (L - g.x0) * (i + 0.5) / n; fe.push([c - 13, c + 13, hw * 0.45, hw * 0.45 + 22]); }
+    t.push(wandXZ(g.x0, L, 0, hw, g.wi, 3, fe), wandXZ(g.x0, L, 0, hw, -g.wi - 3, 3, fe));
+    t.push(kasten(L, L + 3, -g.wi - 3, g.wi + 3, 0, hw), kasten(g.x0, g.x0 + 3, -g.wi - 3, g.wi + 3, hw - 12, hw));
+    g.stifte.forEach(([x, y]) => t.push(zyl(1.2, hw, hw + 3, x, y)));
+  } else if (art === 'garage_dach') {
+    const g = garageMass(sp);
+    t.push(...dachMitLoechern(g.x0 - 4, sp.L + 7, -g.yd, g.yd, 3, g.stifte), giebel(g.x0 - 4, sp.L + 7, -g.yd, g.yd, 3, 25));
+  } else if (art === 'haus') {
+    const h = hausMass(sp), {hb, ht, hh, t: d} = h, k = Math.max(1, Math.round((hb - 12) / 24));
+    const fz0 = hh * 0.36, fz1 = Math.min(hh - 5, hh * 0.68), tuer = Math.min(28, hh - 8);
+    const fen = vorn => { const f = []; for (let j = 0; j < k; j++) { const x = -hb / 2 + hb * (j + 0.5) / k; if (vorn && Math.abs(x) < 15) continue; if (Math.abs(x) + 6 > hb / 2 - d - 2) continue; f.push([x - 6, x + 6, fz0, fz1]); } return f; };
+    const vorne = [[-7, 7, 0, tuer], ...fen(true)];
+    if (k >= 3) vorne.push(...[-1, 1].filter(() => false));
+    t.push(wandXZ(-hb / 2, hb / 2, 0, hh, 0, d, vorne));
+    t.push(wandXZ(-hb / 2, hb / 2, 0, hh, ht - d, d, fen(false)));
+    const seite = ht >= 24 ? [[ht / 2 - 6, ht / 2 + 6, fz0, fz1]] : [];
+    t.push(wandYZ(d, ht - d, 0, hh, -hb / 2, d, seite), wandYZ(d, ht - d, 0, hh, hb / 2 - d, d, seite));
+    h.stifte.forEach(([x, y]) => t.push(zyl(1.2, hh, hh + 3, x, y)));
+  } else if (art === 'haus_dach') {
+    const h = hausMass(sp), v = sp.vor ?? 9;
+    t.push(...dachMitLoechern(-h.hb / 2 - 5, h.hb / 2 + 5, -v, h.ht + 4, 3, h.stifte), giebel(-h.hb / 2 - 3, h.hb / 2 + 3, -3, h.ht + 4, 3, 30));
+  } else if (art === 'baum') {
+    const kegel = (r0, r1, z0, z1) => { const g = new THREE.CylinderGeometry(r1, r0, z1 - z0, 20); g.rotateX(Math.PI / 2); g.translate(0, 0, (z0 + z1) / 2); return g.toNonIndexed(); };
+    t.push(zyl(1.5, -3, 0), zyl(2.5, 0, 9), kegel(2.5, 9, 8, 14), kegel(9, 0.6, 14, 30), kegel(4, 7, 20, 23), kegel(7, 0.4, 23, 36));
+  } else if (art === 'schild') {
+    const w = sp.sw / 2, zs = 22, hs = 16, top = zs + hs, sl = 1.6 + 2 * M.sp;
+    const voll = rechteckXY(-w, w, zs, top);
+    t.push(platteXZ(PC.difference(voll, rechteckXY(-w + 4.5, w - 4.5, zs + 4.5, top + 1)), 0, 1.2));
+    t.push(platteXZ(PC.difference(voll, rechteckXY(-w + 3, w - 3, zs + 3, top + 1)), 1.2, 1.2 + sl));
+    t.push(platteXZ(PC.union(voll), 1.2 + sl, 2.7 + sl));
+    [-1, 1].forEach(v => { t.push(kasten(v > 0 ? w - 3 : -w, v > 0 ? w : -w + 3, 0, 2.7 + sl, 0, zs)); t.push(zyl(1.4, -3, 0, v * (w - 1.5), 2.3)); });
+  } else if (art === 'schild_einsatz') {
+    const w = sp.sw / 2 - 3 - M.sp, hoch = 16 - 3 + 4;
+    t.push(platteXZ(PC.union(rechteckXY(-w, w, 0, hoch)), 0, 1.6));
+    if (SCHRIFT && sp.ort) {
+      const shapes = SCHRIFT.generateShapes(sp.ort, 10);
+      const g = new THREE.ExtrudeGeometry(shapes, {depth: 0.8, bevelEnabled: false, curveSegments: 4});
+      g.computeBoundingBox(); const b = g.boundingBox, bw = b.max.x - b.min.x, bh = b.max.y - b.min.y;
+      const sk = Math.min((2 * w - 4) / bw, 7.5 / bh);
+      g.translate(-(b.min.x + b.max.x) / 2, -(b.min.y + b.max.y) / 2, 0); g.scale(sk, sk, 1);
+      g.applyMatrix4(MAT_SEITE_Y); g.translate(0, 0, 1.5 + (hoch - 4 - 1.5) / 2 + 0.5);
+      t.push(g);
+    }
+  }
+  return mergeGeometries(t.filter(Boolean).map(x => { if (x.attributes.uv) x.deleteAttribute('uv'); return x; }));
+}
+function geometrie(spec) {
+  const k = 'g' + schluessel(spec) + JSON.stringify(M);
+  if (cache.has(k)) return cache.get(k);
+  let g;
+  if (spec.typ === 'pfeiler') g = pfeilerGeo(Math.max(8, spec.h));
+  else if (spec.typ === 'zub') { g = zubGeo(spec.eltern, spec.art); g.computeVertexNormals(); }
+  else if (spec.typ === 'drehscheibe') {
+    const u = umriss(spec), ring = PC.difference(u.fuss, u.grube);
+    g = mergeGeometries([extr(u.fuss, 0, 3), extr(ring, 3, M.H - M.rt), extr(PC.difference(ring, u.rillen), M.H - M.rt, M.H), zyl(4, 3, 5.5)]
+      .map(x => { if (x.attributes.uv) x.deleteAttribute('uv'); return x; }));
+    g.computeVertexNormals();
+  } else if (spec.typ === 'garage') {
+    const u = umriss(spec), gm = garageMass(spec), oben = PC.difference(u.fuss, u.rillen), L = spec.L;
+    const leisten = PC.union(rechteckXY(gm.x0, L + 3, gm.wi + 3.3, gm.yp), rechteckXY(gm.x0, L + 3, -gm.yp, -gm.wi - 3.3));
+    g = mergeGeometries([extr(PC.union(u.fuss, u.platte), 0, 4), extr(u.fuss, 4, M.H - M.rt), extr(oben, M.H - M.rt, M.H),
+      extr(leisten, 4, 6), kasten(L - 12, L, -18, 18, 0, M.H + 14)].map(x => { if (x.attributes.uv) x.deleteAttribute('uv'); return x; }));
+    g.computeVertexNormals();
+  } else if (spec.typ === 'bahnhof') {
+    const u = umriss(spec), b = bahnhofMass(spec), oben = PC.difference(u.fuss, u.rillen), bs = u.bahnsteig, hs = Math.max(M.H + 3, spec.hoehe);
+    const linie_ = rechteckXY(0.5, spec.L - 0.5, M.B / 2 + 5, M.B / 2 + 7), t = [];
+    const lo = b.loecher.length ? PC.difference(bs, ...b.loecher.map(([x, y]) => kreis(x, y, 1.4 + M.sp + 0.1, 16))) : bs;
+    t.push(extr(PC.union(u.fuss, bs), 0, M.H - M.rt), extr(PC.union(oben, bs), M.H - M.rt, M.H), extr(bs, M.H, hs - 3), extr(lo, hs - 3, hs - 0.8), extr(PC.difference(lo, linie_), hs - 0.8, hs));
+    b.fuehrung.forEach(([x, y]) => t.push(zyl(2, hs, hs + 3, x, y)));
+    if (spec.schraege) { const p = extr([[[[b.yb, 0], [b.yb + spec.schraege, 0], [b.yb + spec.schraege, 0.8], [b.yb, hs]]]], 0, spec.L - 1); p.applyMatrix4(MAT_SEITE_X); p.translate(0.5, 0, 0); t.push(p); }
+    g = mergeGeometries(t.filter(Boolean).map(x => { if (x.attributes.uv) x.deleteAttribute('uv'); return x; }));
+    g.computeVertexNormals();
+  } else if (spec.typ === 'uebergang') {
+    const u = umriss(spec), oben = PC.difference(u.fuss, u.rillen), sw = spec.strasse, r = spec.rampe, B2 = M.B / 2, t = [];
+    t.push(extr(u.fuss, 0, M.H - M.rt), extr(oben, M.H - M.rt, M.H));
+    [[[B2, 0], [B2 + r, 0], [B2 + r, 0.8], [B2, M.H]], [[-B2 - r, 0], [-B2, 0], [-B2, M.H], [-B2 - r, 0.8]]].forEach(q => {
+      const p = extr([[q]], 0, sw); p.applyMatrix4(MAT_SEITE_X); p.translate(spec.L / 2 - sw / 2, 0, 0); t.push(p);
+    });
+    g = mergeGeometries(t.filter(Boolean).map(x => { if (x.attributes.uv) x.deleteAttribute('uv'); return x; }));
+    g.computeVertexNormals();
+  }
+  else {
+    const u = umriss(spec), oben = PC.difference(u.fuss, u.rillen), t = [];
+    if (M.beid && spec.typ !== 'rampe') {
+      t.push(extr(oben, 0, M.rt), extr(u.fuss, M.rt, M.H - M.rt), extr(oben, M.H - M.rt, M.H));
+    } else {
+      t.push(extr(u.fuss, 0, M.H - M.rt), extr(oben, M.H - M.rt, M.H));
+    }
+    if (u.wand && spec.typ === 'gerade' && spec.gel >= 2) {
+      const f = spec.gel === 2 ? gitterForm(spec.L, 36) : haengeForm(spec.L, 64), z = M.H;
+      [[M.B / 2 - 3, M.B / 2], [-M.B / 2, -M.B / 2 + 3]].forEach(([y0, y1]) => { const p = platteXZ(f, y0, y1); p.translate(0, 0, z); t.push(p); });
+      if (spec.gel === 3) [spec.L * 0.2, spec.L * 0.8].forEach(x => t.push(kasten(x - 3.5, x + 3.5, -M.B / 2, M.B / 2, z + 57, z + 64)));
+    } else if (u.wand) t.push(extr(u.wand, M.H, M.H + 10));
+    g = mergeGeometries(t.filter(Boolean).map(x => { x.deleteAttribute('uv'); return x; }));
+    if (spec.typ === 'rampe') {
+      g = new TessellateModifier(5, 10).modify(g);
+      const p = g.attributes.position, zb = M.H - M.rt;
+      for (let i = 0; i < p.count; i++) {
+        const x = p.getX(i), z = p.getZ(i);
+        const t = Math.min(1, Math.max(0, x / spec.L)), dz = spec.h * t * t * (3 - 2 * t);
+        // unten voll: Unterteil wird gestreckt (Boden bleibt auf 0), Oberteil mit Rillen wandert mit
+        p.setZ(i, spec.voll ? (z >= zb - 1e-4 ? z + dz : z * (zb + dz) / zb) : z + dz);
+      }
+    }
+    g.computeVertexNormals();
+  }
+  cache.set(k, g);
+  return g;
+}
+
+// ---------------------------------------------------------------- Strecke
+let teile = [], undo = [], wahlTeil = null, wahlEnde = null, uid = 1;
+const merke = () => { undo.push(JSON.stringify({teile, uid})); if (undo.length > 60) undo.shift(); };
+
+function weltVerbinder(t) {
+  const {con} = umriss(t.spec), ca = Math.cos(t.a), sa = Math.sin(t.a), f = t.flip ? -1 : 1;
+  return con.map((c, i) => {
+    const lx = c.x, ly = c.y * f;
+    return {i, uid: t.uid, x: t.x + ca * lx - sa * ly, y: t.y + sa * lx + ca * ly, a: t.a + f * c.a, z: t.z + c.z, t: c.t};
+  });
+}
+function lokal(t, i) { const c = umriss(t.spec).con[i], f = t.flip ? -1 : 1; return {x: c.x, y: c.y * f, a: f * c.a, z: c.z}; }
+function setzeAn(t, ziel) {
+  const e = lokal(t, t.eingang);
+  t.a = ziel.a + Math.PI - e.a;
+  const ca = Math.cos(t.a), sa = Math.sin(t.a);
+  t.x = ziel.x - (ca * e.x - sa * e.y);
+  t.y = ziel.y - (sa * e.x + ca * e.y);
+  t.z = ziel.z - e.z;
+  t.ziel = {x: ziel.x, y: ziel.y, a: ziel.a, z: ziel.z};
+}
+function alleVerbinder() { return teile.flatMap(weltVerbinder); }
+function verbindungen() {
+  const v = alleVerbinder(), paare = [], offen = [];
+  const belegt = new Set();
+  for (let i = 0; i < v.length; i++) for (let j = i + 1; j < v.length; j++) {
+    const a = v[i], b = v[j];
+    if (a.uid === b.uid) continue;
+    if (Math.hypot(a.x - b.x, a.y - b.y) < 1 && Math.abs(a.z - b.z) < 0.6) { paare.push([a, b]); belegt.add(i); belegt.add(j); }
+  }
+  v.forEach((c, i) => { if (!belegt.has(i)) offen.push(c); });
+  return {paare, offen};
+}
+function pfeilerStellen() {
+  const {paare, offen} = verbindungen(), s = [];
+  const keil = c => { const t = teilVon(c.uid); return t && t.spec.typ === 'rampe' && t.spec.voll; };
+  paare.forEach(([a, b]) => { if (a.z > 8 && !keil(a) && !keil(b)) s.push({x: a.x, y: a.y, a: a.a, z: a.z}); });
+  offen.forEach(c => { if (c.z > 8 && !keil(c)) s.push(c); });
+  return s;
+}
+function neuesTeil(spec) {
+  merke();
+  const t = {uid: uid++, spec: {...spec}, x: 0, y: 0, a: 0, z: 0, flip: false, eingang: spec.eingang || 0};
+  if (wahlEnde) setzeAn(t, wahlEnde);
+  else if (teile.length) {
+    const o = verbindungen().offen.filter(c => c.t === 'm');
+    if (o.length) setzeAn(t, o[o.length - 1]); else { t.x = 0; t.y = -300 * teile.length; }
+  }
+  teile.push(t);
+  wahlTeil = t.uid;
+  const weiter = weltVerbinder(t).filter(c => c.i !== t.eingang);
+  const {offen} = verbindungen();
+  wahlEnde = offen.find(o => weiter.some(w => w.i === o.i && o.uid === t.uid)) || null;
+  speichern(); zeichne();
+}
+function teilVon(id) { return teile.find(t => t.uid === id); }
+function neuSetzen(t) { if (t.ziel) setzeAn(t, t.ziel); }
+
+// ---------------------------------------------------------------- 2D-Plan
+const svg = $('plan');
+let ansicht = {cx: 0, cy: 0, s: 1};
+const holzFarbe = z => z > 0.5 ? '#f0d6a4' : '#e3c48d';
+function pfadD(mp, t) {
+  const ca = Math.cos(t.a), sa = Math.sin(t.a), f = t.flip ? -1 : 1;
+  return mp.map(poly => poly.map(ring => 'M' + ring.map(([x, y]) => {
+    const ly = y * f; return (t.x + ca * x - sa * ly).toFixed(1) + ' ' + (t.y + sa * x + ca * ly).toFixed(1);
+  }).join('L') + 'Z').join('')).join('');
+}
+function zeichne() {
+  const W = svg.clientWidth || 600, H = svg.clientHeight || 400;
+  const vw = W / ansicht.s, vh = H / ansicht.s;
+  svg.setAttribute('viewBox', `${ansicht.cx - vw / 2} ${-ansicht.cy - vh / 2} ${vw} ${vh}`);
+  const {paare, offen} = verbindungen();
+  let h = '<g transform="scale(1,-1)">';
+  h += `<g stroke="#ffffff10" stroke-width="${1 / ansicht.s}">`;
+  const g0 = Math.floor((ansicht.cx - vw) / 100) * 100, g1 = ansicht.cx + vw, k0 = Math.floor((ansicht.cy - vh) / 100) * 100, k1 = ansicht.cy + vh;
+  for (let x = g0; x < g1; x += 100) h += `<line x1="${x}" y1="${k0}" x2="${x}" y2="${k1}"/>`;
+  for (let y = k0; y < k1; y += 100) h += `<line x1="${g0}" y1="${y}" x2="${g1}" y2="${y}"/>`;
+  h += '</g>';
+  const sortiert = [...teile].sort((a, b) => a.z - b.z);
+  pfeilerStellen().forEach(p => {
+    h += `<rect x="${p.x - 15}" y="${p.y - 22}" width="30" height="44" fill="#7a5c3a" opacity=".8" transform="rotate(${p.a * 180 / Math.PI} ${p.x} ${p.y})"/>`;
+  });
+  sortiert.forEach(t => {
+    const u = umriss(t.spec), sel = t.uid === wahlTeil;
+    h += `<path data-uid="${t.uid}" d="${pfadD(u.zeichnung || u.fuss, t)}" fill="${holzFarbe(t.z)}" fill-rule="evenodd" stroke="${sel ? 'var(--rot)' : '#6b4f2a'}" stroke-width="${(sel ? 3 : 1) / ansicht.s}" style="cursor:pointer"/>`;
+    h += `<path d="${pfadD(u.rillen, t)}" fill="#a77d45" fill-rule="evenodd" pointer-events="none"/>`;
+    (u.deko || []).forEach(d => { h += `<path d="${pfadD(d.mp, t)}" fill="${d.f}" opacity="${d.o || 1}" fill-rule="evenodd" pointer-events="none"/>`; });
+    if (u.wand) h += `<path d="${pfadD(u.wand, t)}" fill="#8a6a3e" pointer-events="none"/>`;
+  });
+  pfeilerStellen().forEach(p => {
+    h += `<rect x="${p.x - 15}" y="${p.y - 22}" width="30" height="44" fill="none" stroke="#c4553a" stroke-dasharray="${4 / ansicht.s}" stroke-width="${2.5 / ansicht.s}" pointer-events="none" transform="rotate(${p.a * 180 / Math.PI} ${p.x} ${p.y})"/>`;
+  });
+  paare.forEach(([a, b]) => { if (a.t === b.t) h += `<circle cx="${a.x}" cy="${a.y}" r="${9}" fill="none" stroke="var(--rot)" stroke-width="${3 / ansicht.s}"/>`; });
+  offen.forEach(c => {
+    const sel = wahlEnde && wahlEnde.uid === c.uid && wahlEnde.i === c.i;
+    const ox = c.x + Math.cos(c.a) * 12, oy = c.y + Math.sin(c.a) * 12;
+    h += `<circle data-ende="${c.uid}:${c.i}" cx="${ox}" cy="${oy}" r="${Math.max(9, (TOUCH ? 17 : 11) / ansicht.s)}" fill="${sel ? 'var(--rot)' : 'var(--gelb)'}" stroke="#1b2430" stroke-width="${1.5 / ansicht.s}" style="cursor:pointer"/>`;
+  });
+  h += '</g>';
+  sortiert.filter(t => t.z > 0.5 || t.spec.typ === 'rampe').forEach(t => {
+    const v = weltVerbinder(t), mx = v.reduce((s, c) => s + c.x, 0) / v.length, my = v.reduce((s, c) => s + c.y, 0) / v.length;
+    const zz = Math.max(...v.map(c => c.z));
+    h += `<text x="${mx}" y="${-my}" font-size="${13 / ansicht.s}" text-anchor="middle" fill="#1b2430" font-weight="700" pointer-events="none">↑ ${Math.round(zz)} mm</text>`;
+  });
+  svg.innerHTML = h;
+  $('hinweis').textContent = wahlEnde ? 'Rot = hier wird angesteckt. Jetzt ein Teil aus dem Katalog wählen.' :
+    (teile.length ? (TOUCH ? 'Gelben Punkt antippen, um dort weiterzubauen. Ein Finger = verschieben, zwei Finger = zoomen.' : 'Gelben Punkt antippen, um dort weiterzubauen. Ziehen = verschieben, Mausrad = zoomen.') : 'Ein Teil aus dem Katalog wählen, um anzufangen.');
+  const falsch = paare.filter(([a, b]) => a.t === b.t).length;
+  const m = $('m-strecke');
+  m.textContent = falsch ? `${falsch} Verbindung(en) passen nicht (Zapfen auf Zapfen oder Loch auf Loch, rot markiert). „Andere Seite“ oder ein Teil mit anderen Enden nehmen.` : '';
+  m.classList.toggle('an', !!falsch);
+  ['b-spiegel', 'b-seite', 'b-dreh', 'b-weg'].forEach(id => $(id).disabled = !wahlTeil);
+  $('b-undo').disabled = !undo.length;
+  stueckliste();
+  if (drei.an) dreiStrecke();
+}
+function allesZeigen() {
+  if (!teile.length) { ansicht = {cx: 0, cy: 0, s: 1}; zeichne(); return; }
+  let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9;
+  teile.forEach(t => weltVerbinder(t).forEach(c => { x0 = Math.min(x0, c.x); x1 = Math.max(x1, c.x); y0 = Math.min(y0, c.y); y1 = Math.max(y1, c.y); }));
+  x0 -= 120; x1 += 120; y0 -= 120; y1 += 120;
+  const W = svg.clientWidth || 600, H = svg.clientHeight || 400;
+  ansicht = {cx: (x0 + x1) / 2, cy: (y0 + y1) / 2, s: Math.min(W / (x1 - x0), H / (y1 - y0), 3)};
+  zeichne();
+}
+// Bedienung im Plan
+let zug = null, pinch = null;
+const finger = new Map();
+function svgPunkt(x, y) { const r = svg.getBoundingClientRect(); return [x - r.left, y - r.top, r.width, r.height]; }
+function pinchStart() {
+  const [a, b] = [...finger.values()], mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2, [px, py, W, H] = svgPunkt(mx, my);
+  pinch = {d: Math.hypot(a.x - b.x, a.y - b.y) || 1, s: ansicht.s, wx: ansicht.cx + (px - W / 2) / ansicht.s, wy: ansicht.cy - (py - H / 2) / ansicht.s};
+  zug = null;
+}
+svg.addEventListener('pointerdown', e => {
+  finger.set(e.pointerId, {x: e.clientX, y: e.clientY});
+  try { svg.setPointerCapture(e.pointerId); } catch (_) {}
+  if (finger.size === 2) { pinchStart(); return; }
+  if (finger.size > 2) return;
+  const el = e.target;
+  if (el.dataset.ende) {
+    const [u, i] = el.dataset.ende.split(':').map(Number);
+    const c = weltVerbinder(teilVon(u))[i];
+    wahlEnde = (wahlEnde && wahlEnde.uid === u && wahlEnde.i === i) ? null : c;
+    zeichne(); return;
+  }
+  if (el.dataset.uid) { wahlTeil = +el.dataset.uid; zeichne(); }
+  zug = {x: e.clientX, y: e.clientY, cx: ansicht.cx, cy: ansicht.cy, bewegt: false, leer: !el.dataset.uid};
+});
+svg.addEventListener('pointermove', e => {
+  if (finger.has(e.pointerId)) finger.set(e.pointerId, {x: e.clientX, y: e.clientY});
+  if (pinch && finger.size >= 2) {
+    const [a, b] = [...finger.values()], mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2, [px, py, W, H] = svgPunkt(mx, my);
+    ansicht.s = Math.min(8, Math.max(0.08, pinch.s * Math.hypot(a.x - b.x, a.y - b.y) / pinch.d));
+    ansicht.cx = pinch.wx - (px - W / 2) / ansicht.s; ansicht.cy = pinch.wy + (py - H / 2) / ansicht.s; zeichne(); return;
+  }
+  if (!zug) return;
+  const dx = e.clientX - zug.x, dy = e.clientY - zug.y;
+  if (Math.abs(dx) + Math.abs(dy) > 3) zug.bewegt = true;
+  ansicht.cx = zug.cx - dx / ansicht.s; ansicht.cy = zug.cy + dy / ansicht.s; zeichne();
+});
+function fingerWeg(e) {
+  finger.delete(e.pointerId);
+  if (pinch) { if (finger.size < 2) pinch = null; zug = null; return; }
+  if (zug && !zug.bewegt && zug.leer && e.type === 'pointerup') { wahlTeil = null; wahlEnde = null; zeichne(); }
+  zug = null;
+}
+svg.addEventListener('pointerup', fingerWeg);
+svg.addEventListener('pointercancel', fingerWeg);
+svg.addEventListener('wheel', e => { e.preventDefault(); zoom(e.deltaY < 0 ? 1.15 : 1 / 1.15); }, {passive: false});
+function zoom(f) { ansicht.s = Math.min(8, Math.max(0.08, ansicht.s * f)); zeichne(); }
+$('zplus').onclick = () => drei.an ? dreiZoom(0.8) : zoom(1.25);
+$('zminus').onclick = () => drei.an ? dreiZoom(1.25) : zoom(0.8);
+$('zfit').onclick = () => drei.an ? dreiStrecke(true) : allesZeigen();
+
+$('b-spiegel').onclick = () => { const t = teilVon(wahlTeil); if (!t) return; merke(); t.flip = !t.flip; neuSetzen(t); speichern(); zeichne(); };
+$('b-seite').onclick = () => { const t = teilVon(wahlTeil); if (!t) return; merke(); t.eingang = (t.eingang + 1) % umriss(t.spec).con.length; neuSetzen(t); speichern(); zeichne(); };
+$('b-dreh').onclick = () => {
+  const t = teilVon(wahlTeil); if (!t) return; merke();
+  const d = Math.PI / 12, ca = Math.cos(d), sa = Math.sin(d);
+  const p = t.ziel || {x: t.x, y: t.y};
+  if (t.ziel) { t.ziel.a += d; setzeAn(t, t.ziel); }
+  else { t.a += d; }
+  speichern(); zeichne();
+};
+$('b-weg').onclick = () => { if (!wahlTeil) return; merke(); teile = teile.filter(t => t.uid !== wahlTeil); wahlTeil = null; wahlEnde = null; speichern(); zeichne(); };
+$('b-undo').onclick = () => { const u = undo.pop(); if (!u) return; ({teile, uid} = JSON.parse(u)); wahlTeil = null; wahlEnde = null; speichern(); zeichne(); };
+$('b-leer').onclick = () => { if (!teile.length) return; merke(); teile = []; wahlTeil = null; wahlEnde = null; speichern(); zeichne(); };
+$('b-beispiel').onclick = () => { merke(); beispiel(); allesZeigen(); };
+
+function beispiel() {
+  teile = []; wahlEnde = null; wahlTeil = null;
+  const k = id => katalog.find(x => x.id === id) || START_KATALOG.find(x => x.id === id);
+  const folge = ['g216', 'bh', 'g216', 'g216', 'k182', 'k182', 'k182', 'k182', 'ra', 'br', 'br', 'rab', 'k182', 'k182', 'k182', 'k182'];
+  folge.forEach(id => neuesTeil(k(id)));
+  wahlEnde = null; wahlTeil = null;
+  undo = [];
+  speichern();
+}
+
+// ---------------------------------------------------------------- Katalog-Anzeige
+function mini(spec) {
+  const u = umriss(spec);
+  let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9;
+  const fl = u.zeichnung || u.fuss;
+  fl.forEach(p => p[0].forEach(([x, y]) => { x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }));
+  const d = mp => mp.map(p => p.map(r => 'M' + r.map(([x, y]) => x.toFixed(1) + ' ' + (-y).toFixed(1)).join('L') + 'Z').join('')).join('');
+  const pad = 6;
+  return `<svg viewBox="${x0 - pad} ${-y1 - pad} ${x1 - x0 + 2 * pad} ${y1 - y0 + 2 * pad}" aria-hidden="true"><path d="${d(fl)}" fill="var(--holz)" fill-rule="evenodd" stroke="#6b4f2a" stroke-width="${(x1 - x0) / 60}"/><path d="${d(u.rillen)}" fill="var(--rille)" fill-rule="evenodd"/>${(u.deko || []).map(z => `<path d="${d(z.mp)}" fill="${z.f}" opacity="${z.o || 1}" fill-rule="evenodd"/>`).join('')}</svg>`;
+}
+function katalogZeigen() {
+  $('katalog').innerHTML = katalog.map((k, i) => `<button data-k="${i}" title="${esc(beschreibung(k))}">${mini(k)}<span>${esc(k.name)}</span><i class="frei" data-f="${i}" hidden></i></button>`).join('');
+  bestandAuswahl(); freiZeigen();
+}
+$('katalog').addEventListener('click', e => { const b = e.target.closest('button[data-k]'); if (b) neuesTeil(katalog[+b.dataset.k]); });
+function beschreibung(s) {
+  const e = s.enden ? ' · Enden ' + s.enden.split('-').map(x => x === 'm' ? 'Zapfen' : 'Loch').join(' → ') : '';
+  switch (s.typ) {
+    case 'gerade': return `Gerade ${s.L} mm${['', ' mit Geländer', ' als Gitterbrücke', ' als Hängebrücke'][s.gel || 0]}${e}`;
+    case 'uebergang': return `Bahnübergang ${s.L} mm, Straße ${s.strasse} mm breit, Rampen ${s.rampe} mm${e}`;
+    case 'kurve': return `Kurve R ${s.R} mm, ${s.W}°${e}`;
+    case 'weiche': return `${s.art === 'y' ? 'Y-Weiche' : 'Weiche'} R ${s.R} mm, ${s.W}°${s.art === 'y' ? '' : ', Gerade ' + s.L + ' mm'}${e}`;
+    case 'kreuzung': return `Kreuzung ${s.L} mm, ${s.W}°${e}`;
+    case 'rampe': return `Rampe ${s.L} mm, Höhe ${s.h} mm${s.voll ? ', unten voll' : ''}${e}`;
+    case 'pfeiler': return `Brückenpfeiler ${s.h} mm`;
+    case 'drehscheibe': return `Drehscheibe mit ${s.n} Abgängen, Grube R ${s.Rp} mm, außen ${s.enden === 'm' ? 'Zapfen' : 'Löcher'}`;
+    case 'garage': return `Garage-Gleis ${s.L} mm, innen ${s.breite} × ${s.hoehe} mm, Einfahrt ${s.enden === 'm' ? 'Zapfen' : 'Loch'}`;
+    case 'bahnhof': return `Bahnsteig ${s.L} mm, ${s.tiefe} mm tief, ${s.hoehe} mm hoch${s.schraege ? ', Schräge hinten' : ''}${+s.haus ? `, ${s.haus}× Häuschen` : ''}${+s.baeume ? `, ${s.baeume} Bäume` : ''}${s.schild ? ', Ortsschild' : ''}${e}`;
+    case 'zub': return {drehbruecke: 'drehbare Brücke für die Drehscheibe', garage_waende: 'Wände mit Fenstern, steckt auf dem Garage-Gleis', garage_dach: 'Satteldach, wird auf die Wände gesteckt',
+      haus: 'Wände mit Tür und Fenstern, steckt auf dem Bahnsteig', haus_dach: 'Dach mit Vordach über dem Bahnsteig', baum: 'Tanne mit Zapfen, steckt im Bahnsteig',
+      schild: 'Halter mit Schlitz, liegend drucken', schild_einsatz: s.eltern.f ? 'Platte mit Ortsnamen, wird von oben eingeschoben' : 'Platte zum Beschriften, wird von oben eingeschoben'}[s.art] || s.art;
+  }
+  return s.typ;
+}
+
+// ---------------------------------------------------------------- Stückliste & Download
+function stueckliste() {
+  const z = new Map();
+  const zaehle = (s, name) => { const k = schluessel(s); if (!z.has(k)) z.set(k, {spec: s, n: 0, name}); z.get(k).n++; };
+  teile.forEach(t => {
+    const s = {...t.spec}; const gesp = t.flip && !spiegelGleich(s);
+    if (gesp) s.gespiegelt = 1;
+    zaehle(s, t.spec.name);
+    zubehoer(t.spec).forEach(z => zaehle(zubSpec(t.spec, z), z[1]));
+  });
+  pfeilerStellen().forEach(p => {
+    const h = Math.round(p.z), s = {typ: 'pfeiler', h}, k = schluessel(s);
+    if (!z.has(k)) z.set(k, {spec: s, n: 0, name: 'Brückenpfeiler'}); z.get(k).n++;
+  });
+  liste = [...z.values()];
+  liste.forEach(e => { e.k = schluessel(e.spec); e.hab = Math.min(e.n, bestand[e.k]?.n || 0); e.druck = e.n - e.hab; });
+  $('liste').innerHTML = liste.length ? liste.map(e => `<tr><td>${esc(e.name)}${e.spec.gespiegelt ? ' (gespiegelt)' : ''}<br><span class="klein">${esc(beschreibung(e.spec))}</span></td><td class="n">${e.n}×<br><span class="klein ${e.druck ? 'fehlt' : 'ok'}">${e.druck ? `${e.druck} drucken` : 'vorhanden ✓'}</span></td></tr>`).join('') : '<tr><td class="klein">Noch keine Teile.</td></tr>';
+  const druck = liste.reduce((a, e) => a + e.druck, 0), hab = liste.reduce((a, e) => a + e.hab, 0);
+  $('liste-info').textContent = liste.length ? `${teile.length} Schienen, ${pfeilerStellen().length} Pfeiler · ${hab} Teile aus dem Bestand, ${druck} zu drucken. ${M.beid ? 'Rillen beidseitig: gespiegelte Teile sind dasselbe Teil umgedreht.' : ''}` : '';
+  bestandZeigen();
+}
+// ---------------------------------------------------------------- Bestand (Teile, die schon da sind)
+let bestand = {};
+function bestandZeigen() {
+  const e = Object.entries(bestand).filter(([, v]) => v.n > 0);
+  $('bestand').innerHTML = e.length ? e.map(([k, v]) => `<tr><td>${esc(v.name)}${v.spec.gespiegelt ? ' (gespiegelt)' : ''}<br><span class="klein">${esc(beschreibung(v.spec))}</span></td><td><div class="zahl"><button data-b="${esc(k)}" data-d="-1" aria-label="weniger">−</button><b>${v.n}</b><button data-b="${esc(k)}" data-d="1" aria-label="mehr">+</button></div></td></tr>`).join('')
+    : '<tr><td class="klein">Noch nichts eingetragen.</td></tr>';
+  freiZeigen();
+}
+function freiZeigen() {
+  const benutzt = {};
+  teile.forEach(t => { const s = {...t.spec}; if (t.flip && !spiegelGleich(s)) s.gespiegelt = 1; const k = schluessel(s); benutzt[k] = (benutzt[k] || 0) + 1; });
+  document.querySelectorAll('#katalog .frei').forEach(el => {
+    const k = schluessel(katalog[+el.dataset.f]); const n = bestand[k]?.n || 0;
+    el.hidden = !n; if (!n) return;
+    const f = n - (benutzt[k] || 0); el.textContent = Math.max(0, f); el.classList.toggle('leer', f <= 0);
+    el.title = `${n} im Bestand, ${Math.max(0, f)} noch frei`;
+  });
+}
+function bestandDazu(spec, name, n) {
+  const k = schluessel(spec);
+  if (!bestand[k]) bestand[k] = {spec: {...spec}, name, n: 0};
+  bestand[k].n = Math.max(0, bestand[k].n + n);
+  if (!bestand[k].n) delete bestand[k];
+}
+function bestandAuswahl() {
+  $('b-neu').innerHTML = katalog.map((k, i) => `<option value="${i}">${esc(k.name)}</option>`).join('');
+}
+$('bestand').addEventListener('click', e => {
+  const b = e.target.closest('button[data-b]'); if (!b) return;
+  const v = bestand[b.dataset.b]; if (!v) return;
+  bestandDazu(v.spec, v.name, +b.dataset.d); speichern(); stueckliste();
+});
+$('b-neu-dazu').onclick = () => { const k = katalog[+$('b-neu').value]; if (!k) return; bestandDazu(k, k.name, 1); speichern(); stueckliste(); };
+$('b-gedruckt').onclick = () => { liste.forEach(e => { if (e.druck) bestandDazu(e.spec, e.name, e.druck); }); speichern(); stueckliste(); };
+$('b-alles-da').onclick = () => { liste.forEach(e => { const fehlt = e.n - (bestand[e.k]?.n || 0); if (fehlt > 0) bestandDazu(e.spec, e.name, fehlt); }); speichern(); stueckliste(); };
+let liste = [];
+function spiegelGleich(s) {     // gespiegelt = dasselbe gedruckte Teil?
+  if (['gerade', 'rampe', 'garage', 'drehscheibe', 'uebergang'].includes(s.typ)) return true;
+  if (s.typ === 'weiche' && s.art === 'y') return true;
+  if (s.typ === 'kreuzung' && Math.abs(s.W - 90) < 1e-6) return true;
+  return !!M.beid && ['kurve', 'weiche', 'kreuzung'].includes(s.typ);
+}
+const exporter = new STLExporter();
+function stlDaten(spec) {
+  const g = geometrie(spec).clone();
+  if (spec.gespiegelt) { g.scale(1, -1, 1); const p = g.attributes.position; for (let i = 0; i < p.count; i += 3) { const x = p.getX(i + 1), y = p.getY(i + 1), z = p.getZ(i + 1); p.setXYZ(i + 1, p.getX(i + 2), p.getY(i + 2), p.getZ(i + 2)); p.setXYZ(i + 2, x, y, z); } g.computeVertexNormals(); }
+  return exporter.parse(new THREE.Mesh(g), {binary: true});
+}
+function dateiname(spec) {
+  if (spec.typ === 'zub') {
+    const e = spec.eltern, ort = String(e.ort || 'leer').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/ß/g, 'ss').replace(/[^A-Za-z0-9]+/g, '_');
+    const n = {drehbruecke: 'drehbruecke_R' + e.Rp, garage_waende: 'garage_waende_' + e.L, garage_dach: 'garage_dach_' + e.L, haus: `bahnhof_haus_${e.hb}x${e.ht}x${e.hh}`,
+      haus_dach: `bahnhof_haus_dach_${e.hb}x${e.ht}_vordach${e.vor}`, baum: 'baum', schild: 'ortsschild_halter', schild_einsatz: 'ortsschild_' + ort}[spec.art];
+    return (n + (spec.gespiegelt ? '_gespiegelt' : '')).replace(/\./g, ',') + '.stl';
+  }
+  if (spec.typ === 'drehscheibe') return `drehscheibe_${spec.n}abgaenge_R${spec.Rp}_${spec.enden}.stl`.replace(/\./g, ',').replace(',stl', '.stl');
+  if (spec.typ === 'garage') return `garage_gleis_${spec.L}_${spec.enden}.stl`;
+  if (spec.typ === 'bahnhof') return `bahnhof_bahnsteig_${spec.L}_${spec.enden}${spec.gespiegelt ? '_gespiegelt' : ''}.stl`;
+  if (spec.typ === 'uebergang') return `bahnuebergang_${spec.L}_strasse${spec.strasse}_${spec.enden}.stl`;
+  const t = {gerade: 'gerade', kurve: 'kurve', weiche: 'weiche', kreuzung: 'kreuzung', rampe: 'rampe', pfeiler: 'pfeiler'}[spec.typ];
+  const teile_ = [t];
+  if (spec.typ === 'weiche') teile_.push(spec.art);
+  if (spec.L && spec.typ !== 'kurve' && !(spec.typ === 'weiche' && spec.art === 'y')) teile_.push(spec.L);
+  if (spec.R) teile_.push('R' + spec.R, spec.W + 'grad');
+  if (spec.typ === 'kreuzung') teile_.push(spec.W + 'grad');
+  if (spec.h) teile_.push('h' + spec.h);
+  if (spec.gel) teile_.push(['', 'gelaender', 'gitterbruecke', 'haengebruecke'][spec.gel]);
+  if (spec.enden && spec.typ !== 'pfeiler') teile_.push(spec.enden);
+  if (spec.gespiegelt) teile_.push('gespiegelt');
+  return teile_.join('_').replace(/\./g, ',') + '.stl';
+}
+let dl = null;
+window.claude?.use?.('downloads')?.then(d => { dl = d; }).catch(() => {});
+async function speichereDatei(name, data, meld) {
+  const m = $(meld);
+  if (!dl) {                       // eigenständige App: normaler Download
+    try {
+      const url = URL.createObjectURL(new Blob([data], {type: name.endsWith('.json') ? 'application/json' : 'application/octet-stream'}));
+      const a = document.createElement('a'); a.href = url; a.download = name; document.body.append(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 5000); m.textContent = `${name} gespeichert.`;
+    } catch (e) { m.textContent = 'Herunterladen geht in dieser Ansicht nicht.'; }
+    m.classList.add('an'); return;
+  }
+  try { await dl.save({filename: name, data}); m.textContent = `${name} gespeichert.`; m.classList.add('an'); }
+  catch (e) { m.textContent = e && e.code === 'declined' ? 'Speichern abgebrochen.' : 'Speichern ging nicht: ' + (e && e.message || e); m.classList.add('an'); }
+}
+async function zipBauen(nurFehlende) {
+  const m = $('m-strecke');
+  const auswahl = nurFehlende ? liste.filter(e => e.druck > 0) : liste;
+  if (!auswahl.length) { m.textContent = nurFehlende ? 'Alles schon im Bestand – nichts zu drucken.' : 'Noch keine Teile.'; m.classList.add('an'); return; }
+  const zip = new JSZip(); const namen = new Set();
+  let txt = (nurFehlende ? 'Zu druckende Teile' : 'Stückliste') + '\n\n';
+  auswahl.forEach(e => {
+    let n = dateiname(e.spec); while (namen.has(n)) n = n.replace('.stl', '_2.stl'); namen.add(n);
+    zip.file(n, stlDaten(e.spec).buffer);
+    txt += nurFehlende ? `${e.druck}× drucken (${e.n} gebraucht, ${e.hab} vorhanden) ${e.name}: ${beschreibung(e.spec)}  →  ${n}\n`
+                       : `${e.n}× ${e.name}: ${beschreibung(e.spec)}  →  ${n}  (vorhanden ${e.hab})\n`;
+  });
+  txt += `\nMaße: ${JSON.stringify(M)}\n`;
+  zip.file('stueckliste.txt', txt);
+  const blob = await zip.generateAsync({type: 'blob'});
+  speichereDatei(nurFehlende ? 'schienen_fehlende_teile.zip' : 'schienen_teile.zip', blob, 'm-strecke');
+}
+$('b-zip').onclick = () => zipBauen(false);
+$('b-zip-fehlt').onclick = () => zipBauen(true);
+$('b-json').onclick = () => speichereDatei('strecke.json', JSON.stringify({M, katalog, teile, bestand}, null, 1), 'm-strecke');
+$('f-json').onchange = async e => {
+  const f = e.target.files[0]; if (!f) return;
+  try {
+    const d = JSON.parse(await f.text()); merke();
+    if (d.M) M = {...RICHT, ...d.M}; if (d.katalog) katalog = d.katalog; teile = d.teile || []; if (d.bestand) bestand = d.bestand;
+    uid = teile.reduce((m, t) => Math.max(m, t.uid), 0) + 1;
+    cache.clear(); katalogZeigen(); massFelder(); speichern(); allesZeigen();
+  } catch (_) { const m = $('m-strecke'); m.textContent = 'Die Datei ließ sich nicht lesen.'; m.classList.add('an'); }
+};
+
+// ---------------------------------------------------------------- 3D
+const drei = {an: false};
+const canvas = $('drei');
+const renderer = new THREE.WebGLRenderer({canvas, antialias: true});
+renderer.setPixelRatio(Math.min(2, window.devicePixelRatio));
+const szene = new THREE.Scene();
+szene.background = new THREE.Color('#1f4e79');
+const kamera = new THREE.PerspectiveCamera(40, 1, 1, 20000);
+kamera.up.set(0, 0, 1);
+const steuer = new OrbitControls(kamera, canvas);
+steuer.enableDamping = true;
+szene.add(new THREE.HemisphereLight('#ffffff', '#2a3a4a', 1.6));
+const sonne = new THREE.DirectionalLight('#fff3dd', 2.2); sonne.position.set(-300, -500, 900); szene.add(sonne);
+const inhalt = new THREE.Group(); szene.add(inhalt);
+const boden = new THREE.Mesh(new THREE.PlaneGeometry(20000, 20000), new THREE.MeshLambertMaterial({color: '#2a5d8c'}));
+boden.position.z = -0.5; szene.add(boden);
+const matHolz = new THREE.MeshStandardMaterial({color: '#e0bf86', roughness: 0.8, side: THREE.DoubleSide});
+const matPfeiler = new THREE.MeshStandardMaterial({color: '#c4553a', roughness: 0.7});
+const matWand = new THREE.MeshStandardMaterial({color: '#f2e6cf', roughness: 0.8, side: THREE.DoubleSide});
+const matDach = new THREE.MeshStandardMaterial({color: '#b5483a', roughness: 0.7, side: THREE.DoubleSide});
+const matBaum = new THREE.MeshStandardMaterial({color: '#4f8a3c', roughness: 0.8});
+const matSchild = new THREE.MeshStandardMaterial({color: '#f7f3e8', roughness: 0.6});
+const matBlau = new THREE.MeshStandardMaterial({color: '#1b4f9c', roughness: 0.6});
+const matBruecke = new THREE.MeshStandardMaterial({color: '#d9a85f', roughness: 0.8, side: THREE.DoubleSide});
+function teilGruppe(spec, dachHoch = 0, flip = false) {
+  const g = new THREE.Group();
+  g.add(new THREE.Mesh(geometrie(spec), spec.typ === 'pfeiler' ? matPfeiler : matHolz));
+  zubehoer(spec).forEach(z => {
+    const art = z[0], mat = art.includes('dach') ? matDach : art === 'drehbruecke' ? matBruecke : art === 'baum' ? matBaum : art === 'schild_einsatz' ? matSchild : art === 'schild' ? matBlau : matWand;
+    const m = new THREE.Mesh(geometrie(zubSpec(spec, z)), mat);
+    m.position.set(z[2], z[3], z[4] + (art.includes('dach') || art === 'schild_einsatz' ? dachHoch : 0));
+    if (flip) m.scale.x = -1;        // Zubehör ist links/rechts gleich: gespiegelt = umgedreht hingestellt, Schrift bleibt lesbar
+    g.add(m);
+  });
+  return g;
+}
+function groesse() {
+  const r = canvas.parentElement.getBoundingClientRect();
+  renderer.setSize(r.width, r.height, false); kamera.aspect = r.width / Math.max(1, r.height); kamera.updateProjectionMatrix();
+}
+function leeren() { while (inhalt.children.length) inhalt.remove(inhalt.children[0]); }
+function rahmen(b, neu) {
+  const c = b.getCenter(new THREE.Vector3()), s = b.getSize(new THREE.Vector3()), d = Math.max(s.x, s.y, s.z, 80) * 1.25;
+  if (neu) { kamera.position.set(c.x - d * 0.55, c.y - d * 0.9, c.z + d * 0.75); }
+  steuer.target.copy(c); steuer.update();
+}
+let ersteDrei = true;
+function dreiStrecke(neu) {
+  leeren();
+  teile.forEach(t => {
+    const m = teilGruppe(t.spec, 0, t.flip);
+    m.position.set(t.x, t.y, t.z); m.rotation.z = t.a; if (t.flip) m.scale.y = -1;
+    inhalt.add(m);
+  });
+  pfeilerStellen().forEach(p => {
+    const m = new THREE.Mesh(geometrie({typ: 'pfeiler', h: Math.round(p.z)}), matPfeiler);
+    m.position.set(p.x, p.y, 0); m.rotation.z = p.a; inhalt.add(m);
+  });
+  if (inhalt.children.length) rahmen(new THREE.Box3().setFromObject(inhalt), neu || ersteDrei);
+  ersteDrei = false;
+}
+let teilSpec = null;
+function dreiTeil(neu) {
+  leeren();
+  const g = geometrie(teilSpec);
+  inhalt.add(teilGruppe(teilSpec, 25));
+  g.computeBoundingBox();
+  rahmen(new THREE.Box3().setFromObject(inhalt), neu);
+  const b = g.boundingBox, n = g.attributes.position.count / 3;
+  $('t-info').textContent = `Hauptteil ${(b.max.x - b.min.x).toFixed(1)} × ${(b.max.y - b.min.y).toFixed(1)} × ${(b.max.z - b.min.z).toFixed(1)} mm · ${Math.round(n).toLocaleString('de-DE')} Dreiecke` +
+    (b.max.x - b.min.x > 250 || b.max.y - b.min.y > 250 ? ' · größer als 25 cm, passt evtl. nicht aufs Druckbett' : '');
+  const zb = zubehoer(teilSpec);
+  const gesehen = new Set();
+  $('t-zub').innerHTML = zb.map((z, i) => { if (gesehen.has(z[0])) return ''; gesehen.add(z[0]); const n = zb.filter(q => q[0] === z[0]).length; return `<button data-z="${i}">STL: ${esc(z[1])}${n > 1 ? ' (' + n + '×)' : ''}</button>`; }).join('');
+}
+function dreiZoom(f) { kamera.position.sub(steuer.target).multiplyScalar(f).add(steuer.target); }
+function schleife() { if (drei.an) { steuer.update(); renderer.render(szene, kamera); } requestAnimationFrame(schleife); }
+requestAnimationFrame(schleife);
+new ResizeObserver(() => { groesse(); zeichne(); }).observe($('buehne'));
+function setzeAnsicht(d3) {
+  drei.an = d3; $('buehne').classList.toggle('drei', d3);
+  $('v2d').setAttribute('aria-pressed', !d3); $('v3d').setAttribute('aria-pressed', d3);
+  groesse();
+  if (d3) { tab === 'teil' ? dreiTeil(true) : dreiStrecke(); }
+}
+$('v2d').onclick = () => { if (tab === 'teil') return; setzeAnsicht(false); };
+$('v3d').onclick = () => setzeAnsicht(true);
+
+// ---------------------------------------------------------------- Teil bauen
+const FELDER = {
+  gerade: [['L', 'Länge (mm)', 'n'], ['gel', 'Brücke', 'g'], ['enden', 'Enden', 'e']],
+  uebergang: [['L', 'Länge (mm)', 'n'], ['strasse', 'Straßenbreite (mm)', 'n'], ['rampe', 'Rampenlänge je Seite (mm)', 'n'], ['enden', 'Enden', 'e']],
+  kurve: [['R', 'Radius Mitte (mm)', 'n'], ['W', 'Winkel (°)', 'n'], ['enden', 'Enden', 'e']],
+  weiche: [['art', 'Form', 'a'], ['L', 'Gerade Länge (mm)', 'n'], ['R', 'Radius Abzweig (mm)', 'n'], ['W', 'Winkel Abzweig (°)', 'n'], ['enden', 'Enden', 'e']],
+  kreuzung: [['L', 'Länge (mm)', 'n'], ['W', 'Kreuzungswinkel (°)', 'n'], ['enden', 'Enden', 'e']],
+  rampe: [['L', 'Länge (mm)', 'n'], ['h', 'Höhenunterschied (mm)', 'n'], ['voll', 'Unten voll (druckt ohne Stützen)', 'b'], ['enden', 'Enden', 'e']],
+  pfeiler: [['h', 'Höhe bis Schienenunterkante (mm)', 'n']],
+  drehscheibe: [['n', 'Anzahl Abgänge', 'n'], ['Rp', 'Radius der Grube (mm)', 'n'], ['enden', 'Enden außen', 'e1']],
+  garage: [['L', 'Länge Gleis (mm)', 'n'], ['breite', 'Innenbreite (mm)', 'n'], ['hoehe', 'Innenhöhe (mm)', 'n'], ['enden', 'Einfahrt', 'e1']],
+  bahnhof: [['L', 'Länge (mm)', 'n'], ['tiefe', 'Bahnsteig-Tiefe (mm)', 'n'], ['hoehe', 'Bahnsteig-Höhe (mm)', 'n'], ['schraege', 'Schräge hinten für Figuren (mm, 0 = keine)', 'i'],
+    ['haus', 'Anzahl Häuschen', 'i'], ['hb', 'Häuschen-Länge (mm)', 'n'], ['ht', 'Häuschen-Tiefe (mm)', 'n'], ['hh', 'Häuschen-Höhe (mm)', 'n'],
+    ['baeume', 'Anzahl Bäume', 'i'], ['schild', 'Ortsschild', 'b'], ['ort', 'Ortsname', 't'], ['enden', 'Enden', 'e']],
+};
+const STANDARD = {gerade: {L: 144, gel: 0, enden: 'f-m'}, kurve: {R: 182, W: 45, enden: 'f-m'}, weiche: {art: 'einseitig', L: 144, R: 182, W: 45, enden: 'f-m'},
+  kreuzung: {L: 144, W: 90, enden: 'f-m'}, rampe: {L: 216, h: 64, voll: 1, enden: 'f-m'}, pfeiler: {h: 64},
+  drehscheibe: {n: 8, Rp: 90, enden: 'f'}, garage: {L: 216, breite: 64, hoehe: 78, enden: 'f'}, bahnhof: {L: 216, tiefe: 50, hoehe: 24, haus: 1, hb: 72, ht: 36, hh: 44, schraege: 30, baeume: 2, schild: 1, ort: 'Holzhausen', enden: 'f-m'},
+  uebergang: {L: 144, strasse: 56, rampe: 40, enden: 'f-m'}};
+function teilFelder() {
+  const s = teilSpec;
+  $('t-typ').value = s.typ; $('t-name').value = s.name || '';
+  $('t-felder').innerHTML = FELDER[s.typ].map(([k, l, a]) => {
+    if (a === 'n') return `<label class="feld">${l}<input type="number" step="0.5" id="tf-${k}" value="${s[k]}"></label>`;
+    if (a === 'b') return `<label class="feld">${l}<select id="tf-${k}"><option value="0">nein</option><option value="1"${s[k] ? ' selected' : ''}>ja</option></select></label>`;
+    if (a === 'i') return `<label class="feld">${l}<input type="number" step="1" min="0" id="tf-${k}" value="${+s[k] || 0}"></label>`;
+    if (a === 't') return `<label class="feld">${l}<input type="text" maxlength="24" id="tf-${k}" value="${esc(s[k] || '')}"></label>`;
+    if (a === 'g') return `<label class="feld">${l}<select id="tf-${k}">${['keine', 'Geländer', 'Gitterbrücke', 'Hängebrücke'].map((t, i) => `<option value="${i}"${(+s[k] || 0) === i ? ' selected' : ''}>${t}</option>`).join('')}</select></label>`;
+    if (a === 'e1') return `<label class="feld">${l}<select id="tf-${k}"><option value="f">Loch</option><option value="m"${s[k] === 'm' ? ' selected' : ''}>Zapfen</option></select></label>`;
+    if (a === 'a') return `<label class="feld">${l}<select id="tf-${k}"><option value="einseitig">einseitig</option><option value="y"${s[k] === 'y' ? ' selected' : ''}>Y</option></select></label>`;
+    return `<label class="feld">${l}<select id="tf-${k}">${[['f-m', 'Loch → Zapfen'], ['m-f', 'Zapfen → Loch'], ['m-m', 'Zapfen beidseitig'], ['f-f', 'Loch beidseitig']].map(([v, t]) => `<option value="${v}"${s[k] === v ? ' selected' : ''}>${t}</option>`).join('')}</select></label>`;
+  }).join('');
+}
+function teilLesen() {
+  const s = {...teilSpec, typ: $('t-typ').value, name: $('t-name').value.trim() || 'Eigenes Teil'};
+  FELDER[s.typ].forEach(([k, , a]) => { const v = $('tf-' + k).value; s[k] = a === 'n' ? Math.max(0.5, +v || 0) : a === 'i' ? Math.max(0, Math.round(+v || 0)) : (a === 'b' || a === 'g') ? +v : a === 't' ? v.trim().slice(0, 24) : v; });
+  if (s.typ === 'kurve' || s.typ === 'weiche') s.W = Math.min(180, s.W);
+  if (s.typ === 'drehscheibe') { s.n = Math.min(24, Math.max(2, Math.round(s.n))); s.Rp = Math.max(40, s.Rp); }
+  if (s.typ === 'garage') { s.breite = Math.max(M.B + 4, s.breite); s.hoehe = Math.max(30, s.hoehe); s.L = Math.max(80, s.L); }
+  if (s.typ === 'bahnhof') {
+    s.L = Math.max(60, s.L); s.hoehe = Math.max(M.H + 3, s.hoehe); s.hb = Math.max(30, s.hb); s.ht = Math.max(20, s.ht); s.hh = Math.max(25, s.hh);
+    if (s.haus) s.tiefe = Math.max(s.ht + 14, s.tiefe); s.tiefe = Math.max(s.schild ? 24 : 15, s.tiefe);
+    const b = bahnhofMass(s), zone = (s.L - (+s.baeume ? +s.baeume * 16 + 4 : 4)) - (s.schild ? b.sw + 10 : 4);
+    s.haus = Math.min(s.haus, Math.max(0, Math.floor(zone / (s.hb + 4))));
+  }
+  if (s.typ === 'uebergang') { s.L = Math.max(s.strasse + 20, s.L); s.strasse = Math.max(20, s.strasse); s.rampe = Math.max(10, s.rampe); }
+  return s;
+}
+function teilNeu() {
+  try { teilSpec = teilLesen(); if (drei.an) dreiTeil(false); $('m-teil').classList.remove('an'); }
+  catch (e) { $('m-teil').textContent = 'Mit diesen Werten lässt sich das Teil nicht bauen.'; $('m-teil').classList.add('an'); }
+}
+$('t-felder').addEventListener('input', teilNeu);
+$('t-name').addEventListener('input', () => { teilSpec.name = $('t-name').value; });
+$('t-typ').onchange = () => { const typ = $('t-typ').value; const nm = $('t-typ').selectedOptions[0].textContent; teilSpec = {...STANDARD[typ], typ, name: nm}; teilFelder(); dreiTeil(true); };
+function vorlagenListe() {
+  $('t-vorlage').innerHTML = '<option value="">– Vorlage wählen –</option>' + katalog.map((k, i) => `<option value="${i}">${esc(k.name)}</option>`).join('') + '<option value="p">Brückenpfeiler</option>';
+}
+$('t-vorlage').onchange = e => {
+  const v = e.target.value; if (v === '') return;
+  teilSpec = v === 'p' ? {typ: 'pfeiler', h: 64, name: 'Brückenpfeiler'} : {...katalog[+v]};
+  teilFelder(); dreiTeil(true);
+};
+$('t-zub').addEventListener('click', e => {
+  const b = e.target.closest('button[data-z]'); if (!b) return;
+  teilSpec = teilLesen();
+  const sp = zubSpec(teilSpec, zubehoer(teilSpec)[+b.dataset.z]);
+  speichereDatei(dateiname(sp), stlDaten(sp).buffer, 'm-teil');
+});
+$('t-stl').onclick = () => { teilSpec = teilLesen(); speichereDatei(dateiname(teilSpec), stlDaten(teilSpec).buffer, 'm-teil'); };
+$('t-katalog').onclick = () => {
+  const s = teilLesen(); const m = $('m-teil');
+  if (s.typ === 'pfeiler') { m.textContent = 'Pfeiler setzt die Strecke von selbst unter erhöhte Stellen.'; m.classList.add('an'); return; }
+  s.id = 'eigen' + Date.now(); katalog.push(s); katalogZeigen(); vorlagenListe(); speichern();
+  m.textContent = `„${s.name}“ steht jetzt im Katalog unter „Strecke“.`; m.classList.add('an');
+};
+
+// ---------------------------------------------------------------- Maße
+function massFelder() {
+  $('m-felder').innerHTML = MASS_FELDER.map(([k, l]) => `<label class="feld">${l}<input type="number" step="0.1" id="mf-${k}" value="${M[k]}"></label>`).join('');
+}
+$('m-felder').addEventListener('change', () => {
+  MASS_FELDER.forEach(([k]) => { const v = +$('mf-' + k).value; if (isFinite(v) && v >= 0) M[k] = v; });
+  M.rt = Math.min(M.rt, M.H / 2 - 0.5);
+  cache.clear(); katalogZeigen(); speichern(); zeichne();
+});
+$('m-reset').onclick = () => { M = {...RICHT}; cache.clear(); massFelder(); katalogZeigen(); speichern(); zeichne(); };
+
+// ---------------------------------------------------------------- Tabs
+let tab = 'strecke';
+function zeigeTab(t) {
+  tab = t;
+  ['strecke', 'teil', 'masse'].forEach(n => { $('tab-' + n).setAttribute('aria-selected', n === t); $('p-' + n).hidden = n !== t; });
+  if (t === 'teil') { if (!teilSpec) { teilSpec = {...katalog[6]}; } teilFelder(); setzeAnsicht(true); $('v2d').disabled = true; }
+  else { $('v2d').disabled = false; if (drei.an) dreiStrecke(true); }
+}
+['strecke', 'teil', 'masse'].forEach(n => $('tab-' + n).onclick = () => zeigeTab(n));
+
+// ---------------------------------------------------------------- Speichern im Browser
+const KEY = 'schienenwerkstatt_v1';
+function speichern() { try { localStorage.setItem(KEY, JSON.stringify({M, katalog, teile, uid, bestand})); } catch (_) {} }
+function laden() {
+  try { const d = JSON.parse(localStorage.getItem(KEY)); if (d && d.teile) { M = {...RICHT, ...d.M}; if (d.katalog) { const ids = new Set(START_KATALOG.map(k => k.id)); katalog = [...START_KATALOG.map(k => ({...k})), ...d.katalog.filter(k => !ids.has(k.id))]; } teile = d.teile; uid = d.uid || 1; bestand = d.bestand || {}; return true; } } catch (_) {}
+  return false;
+}
+
+// ---------------------------------------------------------------- Start
+const gab = laden();
+massFelder(); katalogZeigen(); vorlagenListe();
+if (!gab) beispiel();
+fetch('schrift.json?v=2').then(r => r.ok ? r.json() : null).then(j => {
+  if (!j) return; SCHRIFT = new Font(j);
+  if (drei.an) { if (tab === 'teil') dreiTeil(false); else dreiStrecke(false); }
+  stueckliste();
+}).catch(() => {});
+groesse(); allesZeigen();
+}
+</script>
+<p id="version" style="position:fixed;right:6px;bottom:2px;margin:0;font-size:11px;opacity:.5;pointer-events:none">Version 2</p>
+<script>
+if ('serviceWorker' in navigator) {
+  const hatte = !!navigator.serviceWorker.controller;
+  navigator.serviceWorker.register('sw.js').catch(() => {});
+  navigator.serviceWorker.addEventListener('controllerchange', () => { if (hatte) location.reload(); });
+}
+</script>
+</body>
+</html>
