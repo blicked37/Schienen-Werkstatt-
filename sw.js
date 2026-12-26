@@ -1,5 +1,5 @@
 // Service Worker der Schienen-Werkstatt: App-Dateien offline verfügbar
-const CACHE = 'sw-v2';
+const CACHE = 'sw-v3';
 const PRAEFIX = 'sw-v';
 const DATEIEN = ['./', 'index.html', 'manifest.webmanifest', 'schrift.json', 'icons/icon-192.png', 'icons/icon-512.png',
   'vendor/three/three.module.min.js', 'vendor/three/addons/controls/OrbitControls.js', 'vendor/three/addons/exporters/STLExporter.js',

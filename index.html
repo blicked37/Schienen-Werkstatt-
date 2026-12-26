@@ -9,7 +9,7 @@
 <link rel="apple-touch-icon" href="icons/icon-192.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <title>Schienen-Werkstatt</title>
-<meta name="claude:search" content="Planer und Generator für Holzeisenbahn-Schienen im Brio-Maß. Man steckt Geraden, Kurven, Weichen, Kreuzungen, Rampen, Brücken, Drehscheibe, Bahnübergang, Garage und Bahnhof zu einer Strecke zusammen, sieht sie von oben oder in 3D und lädt alle Teile samt Brückenpfeilern als STL-Dateien für den 3D-Drucker herunter. Maße, Radien und Verbinder sind einstellbar. Ein Bestand der vorhandenen Teile wird von der Stückliste abgezogen, sodass nur Fehlendes gedruckt wird.">
+<meta name="claude:search" content="Planer und Generator für Holzeisenbahn-Schienen im Brio-Maß. Man steckt Geraden, Kurven, Weichen, Kreuzungen, Rampen, Brücken, Drehscheibe, Bahnübergang, Garage, Bahnhof und biegbare Flexi-Schienen zu einer Strecke zusammen, sieht sie von oben oder in 3D und lädt alle Teile samt Brückenpfeilern als STL-Dateien für den 3D-Drucker herunter. Maße, Radien und Verbinder sind einstellbar. Ein Bestand der vorhandenen Teile wird von der Stückliste abgezogen, sodass nur Fehlendes gedruckt wird.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600&family=Nunito:wght@400;600;700&display=swap" rel="stylesheet">
 <style>
@@ -124,6 +124,7 @@ label.feld input,label.feld select{min-height:40px;padding:4px 8px;border:1px so
             <button id="b-dreh" title="Um 15° drehen">Drehen</button>
             <button id="b-weg">Löschen</button>
           </div>
+          <label class="feld" id="biege" hidden>Biegung <b id="biege-w">0°</b><input type="range" id="biege-r" min="-90" max="90" step="1" value="0"></label>
         </div>
         <div class="reihe">
           <button id="b-undo">Rückgängig</button>
@@ -161,7 +162,7 @@ label.feld input,label.feld select{min-height:40px;padding:4px 8px;border:1px so
         <label class="feld">Vorlage<select id="t-vorlage"></select></label>
         <label class="feld">Name<input id="t-name"></label>
         <label class="feld">Art<select id="t-typ">
-          <option value="gerade">Gerade</option><option value="kurve">Kurve</option><option value="weiche">Weiche</option>
+          <option value="gerade">Gerade</option><option value="kurve">Kurve</option><option value="flexi">Flexi-Schiene</option><option value="weiche">Weiche</option>
           <option value="kreuzung">Kreuzung</option><option value="rampe">Rampe</option><option value="drehscheibe">Drehscheibe</option>
           <option value="garage">Garage</option><option value="bahnhof">Bahnhof</option><option value="uebergang">Bahnübergang</option><option value="pfeiler">Brückenpfeiler</option>
         </select></label>
@@ -220,6 +221,8 @@ const START_KATALOG = [
   {id:'g54', name:'Gerade mini', typ:'gerade', L:54, enden:'f-m'},
   {id:'k182', name:'Kurve groß', typ:'kurve', R:182, W:45, enden:'f-m'},
   {id:'k90', name:'Kurve klein', typ:'kurve', R:90, W:45, enden:'f-m'},
+  {id:'fx216', name:'Flexi lang', typ:'flexi', L:216, W:45, enden:'f-m'},
+  {id:'fx144', name:'Flexi kurz', typ:'flexi', L:144, W:30, enden:'f-m'},
   {id:'w1', name:'Weiche', typ:'weiche', art:'einseitig', L:144, R:182, W:45, enden:'f-m'},
   {id:'wy', name:'Y-Weiche', typ:'weiche', art:'y', L:144, R:182, W:30, enden:'f-m'},
   {id:'kr', name:'Kreuzung', typ:'kreuzung', L:144, W:90, enden:'f-m'},
@@ -281,6 +284,59 @@ function aufbau(spec) {
   return {pfade, con};
 }
 
+// Flexi-Schiene: Glieder mit Drehgelenk (Knopf in Pfanne), am Stück liegend gedruckt (print-in-place)
+const FLEXI = {e: 8, q: 32, rk: 6.5, nw: 5, wmax: 16};
+function flexiMass(spec) {
+  const R = M.B / 2 + 2, cl = M.sp + 0.2, rs = FLEXI.rk + cl, e = FLEXI.e;
+  const n = Math.max(2, Math.floor((spec.L - 2 * e) / FLEXI.q)), q = (spec.L - 2 * e) / n;
+  const P = Array.from({length: n - 1}, (_, k) => e + (k + 1) * q - R / 2);
+  const wmax = FLEXI.wmax * (n - 1);
+  return {R, cl, rs, n, q, P, wmax};
+}
+function flexiUmriss(spec) {
+  const f = flexiMass(spec), {R, cl, rs, n, P} = f, B2 = M.B / 2, L = spec.L;
+  const W = Math.max(-f.wmax, Math.min(f.wmax, +spec.W || 0)), phi = n > 1 ? W / (n - 1) * Math.PI / 180 : 0;
+  const tA = ende(spec, 0), tB = ende(spec, 1);
+  // Lage der Glieder: jedes dreht sich um phi gegen das vorige, um den Knopf als Achse
+  const T = [{a: 0, x: 0, y: 0}];
+  const wl = (t, x, y) => [t.x + Math.cos(t.a) * x - Math.sin(t.a) * y, t.y + Math.sin(t.a) * x + Math.cos(t.a) * y];
+  for (let k = 1; k < n; k++) {
+    const [wx, wy] = wl(T[k - 1], P[k - 1], 0), a = k * phi;
+    T.push({a, x: wx - Math.cos(a) * P[k - 1], y: wy - Math.sin(a) * P[k - 1]});
+  }
+  const trans = (mp, t) => mp.map(poly => poly.map(r => r.map(([x, y]) => wl(t, x, y))));
+  const schlitz = x0 => {
+    const st = [], w = FLEXI.nw / 2 + cl, l = R + 3;
+    for (let g = -FLEXI.wmax - 1.5; g <= FLEXI.wmax + 1.51; g += (FLEXI.wmax + 1.5) / 6) {
+      const a = g * Math.PI / 180, ca = Math.cos(a), sa = Math.sin(a);
+      st.push([[[0, -w], [l, -w], [l, w], [0, w]].map(([x, y]) => [x0 + ca * x - sa * y, ca * y + sa * x])]);
+    }
+    return st;
+  };
+  const fuss = [], rillen = [], pfade = [];
+  for (let k = 0; k < n; k++) {
+    const x0 = k === 0 ? 0 : P[k - 1] - 1, x1 = k === n - 1 ? L : P[k] + R;
+    let body = PC.union(rechteckXY(x0, x1, -B2, B2));
+    if (k < n - 1) body = PC.intersection(body, PC.union(rechteckXY(x0 - 1, P[k], -B2 - 1, B2 + 1), kreis(P[k], 0, R, 90)));
+    if (k > 0) body = PC.difference(body, kreis(P[k - 1], 0, R + cl, 90));
+    if (k < n - 1) body = PC.difference(body, kreis(P[k], 0, rs, 40), ...schlitz(P[k]));
+    let teil = body;
+    if (k > 0) teil = PC.union(teil, rechteckXY(P[k - 1], P[k - 1] + R + cl + 1.5, -FLEXI.nw / 2, FLEXI.nw / 2), kreis(P[k - 1], 0, FLEXI.rk, 40));
+    const plus = [], minus = [];
+    if (k === 0) { const v = verbinderFormen({x: 0, y: 0, a: Math.PI, t: tA}); plus.push(...v.plus); minus.push(...v.minus); }
+    if (k === n - 1) { const v = verbinderFormen({x: L, y: 0, a: 0, t: tB}); plus.push(...v.plus); minus.push(...v.minus); }
+    if (plus.length) teil = PC.union(teil, ...plus);
+    if (minus.length) { teil = PC.difference(teil, ...minus); body = PC.difference(body, ...minus); }
+    const rr = PC.union(...[-M.ra / 2, M.ra / 2].map(c => rechteckXY(x0 - 1, x1 + 1, c - M.rb / 2, c + M.rb / 2)));
+    fuss.push(trans(teil, T[k])); rillen.push(trans(PC.intersection(rr, body), T[k]));
+    const xa = k === 0 ? 0 : P[k - 1], xb = k === n - 1 ? L : P[k];
+    pfade.push(linie(xb - xa, xa, 0, 0).map(([x, y]) => [...wl(T[k], x, y), T[k].a]));
+  }
+  const [ex, ey] = wl(T[n - 1], L, 0);
+  const con = [{x: 0, y: 0, a: Math.PI, t: tA, z: 0}, {x: ex, y: ey, a: T[n - 1].a, t: tB, z: 0}];
+  return {fuss: PC.union(...fuss), rillen: PC.union(...rillen.filter(r => r.length)), pfade, con, wand: null, deko: []};
+}
+
 function versatz(p, d0, d1, ext = 0) {
   const L = [], R = [];
   p.forEach(([x, y, h], i) => {
@@ -303,16 +359,20 @@ function verbinderFormen(c) {
 }
 
 const cache = new Map();
-function schluessel(spec) {
+function schluessel(spec) {        // gleiches gedrucktes Teil = gleicher Schlüssel (Flexi: Biegung zählt nicht)
   const {name, id, eingang, ...rest} = spec;
+  if (rest.typ === 'flexi') delete rest.W;
   return JSON.stringify(rest);
 }
+const geoSchluessel = spec => schluessel(spec) + (spec.typ === 'flexi' ? '|W' + (+spec.W || 0) : '');
 function umriss(spec) {        // Grundriss (MultiPolygon) und Rillen, gecacht
-  const k = 'u' + schluessel(spec) + JSON.stringify(M);
+  const k = 'u' + geoSchluessel(spec) + JSON.stringify(M);
   if (cache.has(k)) return cache.get(k);
   let r;
   if (spec.typ === 'pfeiler') {
     r = {fuss: PC.union(rechteck(-30, 30, 46)), rillen: [], pfade: [], con: []};
+  } else if (spec.typ === 'flexi') {
+    r = flexiUmriss(spec);
   } else {
     const {pfade, con} = aufbau(spec);
     const baender = pfade.map(p => versatz(p, -M.B / 2, M.B / 2));
@@ -545,7 +605,7 @@ function zubGeo(sp, art) {
   return mergeGeometries(t.filter(Boolean).map(x => { if (x.attributes.uv) x.deleteAttribute('uv'); return x; }));
 }
 function geometrie(spec) {
-  const k = 'g' + schluessel(spec) + JSON.stringify(M);
+  const k = 'g' + geoSchluessel(spec) + JSON.stringify(M);
   if (cache.has(k)) return cache.get(k);
   let g;
   if (spec.typ === 'pfeiler') g = pfeilerGeo(Math.max(8, spec.h));
@@ -721,6 +781,9 @@ function zeichne() {
   m.textContent = falsch ? `${falsch} Verbindung(en) passen nicht (Zapfen auf Zapfen oder Loch auf Loch, rot markiert). „Andere Seite“ oder ein Teil mit anderen Enden nehmen.` : '';
   m.classList.toggle('an', !!falsch);
   ['b-spiegel', 'b-seite', 'b-dreh', 'b-weg'].forEach(id => $(id).disabled = !wahlTeil);
+  const wt = teilVon(wahlTeil), fx = wt && wt.spec.typ === 'flexi';
+  $('biege').hidden = !fx;
+  if (fx && !biegeAktiv) { const mx = flexiMass(wt.spec).wmax; Object.assign($('biege-r'), {min: -mx, max: mx}); $('biege-r').value = +wt.spec.W || 0; $('biege-w').textContent = `${Math.round(+wt.spec.W || 0)}° (bis ±${mx}°)`; }
   $('b-undo').disabled = !undo.length;
   stueckliste();
   if (drei.an) dreiStrecke();
@@ -784,6 +847,33 @@ $('zplus').onclick = () => drei.an ? dreiZoom(0.8) : zoom(1.25);
 $('zminus').onclick = () => drei.an ? dreiZoom(1.25) : zoom(0.8);
 $('zfit').onclick = () => drei.an ? dreiStrecke(true) : allesZeigen();
 
+// Flexi biegen: angesteckte Teile dahinter wandern mit
+function nachziehen(t, vorher, gesehen = new Set([t.uid])) {
+  const jetzt = weltVerbinder(t);
+  vorher.forEach((c, i) => {
+    if (i === t.eingang) return;
+    teile.forEach(u => {
+      if (gesehen.has(u.uid) || !u.ziel || Math.hypot(u.ziel.x - c.x, u.ziel.y - c.y) > 1 || Math.abs(u.ziel.z - c.z) > 0.6) return;
+      gesehen.add(u.uid);
+      const alt = weltVerbinder(u);
+      setzeAn(u, jetzt[i]);
+      nachziehen(u, alt, gesehen);
+    });
+  });
+}
+let biegeAktiv = false;
+$('biege-r').addEventListener('pointerdown', () => { biegeAktiv = true; });
+$('biege-r').addEventListener('input', () => {
+  const t = teilVon(wahlTeil); if (!t || t.spec.typ !== 'flexi') return;
+  if (!biegeAktiv || !$('biege-r').dataset.gemerkt) { merke(); $('biege-r').dataset.gemerkt = 1; }
+  biegeAktiv = true;
+  const alt = weltVerbinder(t);
+  t.spec.W = +$('biege-r').value;
+  neuSetzen(t); nachziehen(t, alt);
+  $('biege-w').textContent = `${t.spec.W}° (bis ±${flexiMass(t.spec).wmax}°)`;
+  zeichne();
+});
+$('biege-r').addEventListener('change', () => { biegeAktiv = false; delete $('biege-r').dataset.gemerkt; speichern(); zeichne(); });
 $('b-spiegel').onclick = () => { const t = teilVon(wahlTeil); if (!t) return; merke(); t.flip = !t.flip; neuSetzen(t); speichern(); zeichne(); };
 $('b-seite').onclick = () => { const t = teilVon(wahlTeil); if (!t) return; merke(); t.eingang = (t.eingang + 1) % umriss(t.spec).con.length; neuSetzen(t); speichern(); zeichne(); };
 $('b-dreh').onclick = () => {
@@ -830,6 +920,7 @@ function beschreibung(s) {
     case 'gerade': return `Gerade ${s.L} mm${['', ' mit Geländer', ' als Gitterbrücke', ' als Hängebrücke'][s.gel || 0]}${e}`;
     case 'uebergang': return `Bahnübergang ${s.L} mm, Straße ${s.strasse} mm breit, Rampen ${s.rampe} mm${e}`;
     case 'kurve': return `Kurve R ${s.R} mm, ${s.W}°${e}`;
+    case 'flexi': { const f = flexiMass(s); return `Flexi-Schiene ${s.L} mm, ${f.n} Glieder, biegt bis ${f.wmax}°, am Stück gedruckt${e}`; }
     case 'weiche': return `${s.art === 'y' ? 'Y-Weiche' : 'Weiche'} R ${s.R} mm, ${s.W}°${s.art === 'y' ? '' : ', Gerade ' + s.L + ' mm'}${e}`;
     case 'kreuzung': return `Kreuzung ${s.L} mm, ${s.W}°${e}`;
     case 'rampe': return `Rampe ${s.L} mm, Höhe ${s.h} mm${s.voll ? ', unten voll' : ''}${e}`;
@@ -851,6 +942,7 @@ function stueckliste() {
   teile.forEach(t => {
     const s = {...t.spec}; const gesp = t.flip && !spiegelGleich(s);
     if (gesp) s.gespiegelt = 1;
+    if (s.typ === 'flexi') s.W = 0;          // gedruckt wird gerade, gebogen wird beim Aufbauen
     zaehle(s, t.spec.name);
     zubehoer(t.spec).forEach(z => zaehle(zubSpec(t.spec, z), z[1]));
   });
@@ -902,7 +994,7 @@ $('b-gedruckt').onclick = () => { liste.forEach(e => { if (e.druck) bestandDazu(
 $('b-alles-da').onclick = () => { liste.forEach(e => { const fehlt = e.n - (bestand[e.k]?.n || 0); if (fehlt > 0) bestandDazu(e.spec, e.name, fehlt); }); speichern(); stueckliste(); };
 let liste = [];
 function spiegelGleich(s) {     // gespiegelt = dasselbe gedruckte Teil?
-  if (['gerade', 'rampe', 'garage', 'drehscheibe', 'uebergang'].includes(s.typ)) return true;
+  if (['gerade', 'rampe', 'garage', 'drehscheibe', 'uebergang', 'flexi'].includes(s.typ)) return true;
   if (s.typ === 'weiche' && s.art === 'y') return true;
   if (s.typ === 'kreuzung' && Math.abs(s.W - 90) < 1e-6) return true;
   return !!M.beid && ['kurve', 'weiche', 'kreuzung'].includes(s.typ);
@@ -923,6 +1015,7 @@ function dateiname(spec) {
   if (spec.typ === 'drehscheibe') return `drehscheibe_${spec.n}abgaenge_R${spec.Rp}_${spec.enden}.stl`.replace(/\./g, ',').replace(',stl', '.stl');
   if (spec.typ === 'garage') return `garage_gleis_${spec.L}_${spec.enden}.stl`;
   if (spec.typ === 'bahnhof') return `bahnhof_bahnsteig_${spec.L}_${spec.enden}${spec.gespiegelt ? '_gespiegelt' : ''}.stl`;
+  if (spec.typ === 'flexi') return `flexi_${spec.L}_${spec.enden}.stl`.replace(/\.(?=.*\.stl$)/g, ',');
   if (spec.typ === 'uebergang') return `bahnuebergang_${spec.L}_strasse${spec.strasse}_${spec.enden}.stl`;
   const t = {gerade: 'gerade', kurve: 'kurve', weiche: 'weiche', kreuzung: 'kreuzung', rampe: 'rampe', pfeiler: 'pfeiler'}[spec.typ];
   const teile_ = [t];
@@ -1074,6 +1167,7 @@ const FELDER = {
   gerade: [['L', 'Länge (mm)', 'n'], ['gel', 'Brücke', 'g'], ['enden', 'Enden', 'e']],
   uebergang: [['L', 'Länge (mm)', 'n'], ['strasse', 'Straßenbreite (mm)', 'n'], ['rampe', 'Rampenlänge je Seite (mm)', 'n'], ['enden', 'Enden', 'e']],
   kurve: [['R', 'Radius Mitte (mm)', 'n'], ['W', 'Winkel (°)', 'n'], ['enden', 'Enden', 'e']],
+  flexi: [['L', 'Länge (mm)', 'n'], ['W', 'Biegung zum Ansehen (°, die STL ist immer gerade)', 'w'], ['enden', 'Enden', 'e']],
   weiche: [['art', 'Form', 'a'], ['L', 'Gerade Länge (mm)', 'n'], ['R', 'Radius Abzweig (mm)', 'n'], ['W', 'Winkel Abzweig (°)', 'n'], ['enden', 'Enden', 'e']],
   kreuzung: [['L', 'Länge (mm)', 'n'], ['W', 'Kreuzungswinkel (°)', 'n'], ['enden', 'Enden', 'e']],
   rampe: [['L', 'Länge (mm)', 'n'], ['h', 'Höhenunterschied (mm)', 'n'], ['voll', 'Unten voll (druckt ohne Stützen)', 'b'], ['enden', 'Enden', 'e']],
@@ -1084,7 +1178,7 @@ const FELDER = {
     ['haus', 'Anzahl Häuschen', 'i'], ['hb', 'Häuschen-Länge (mm)', 'n'], ['ht', 'Häuschen-Tiefe (mm)', 'n'], ['hh', 'Häuschen-Höhe (mm)', 'n'],
     ['baeume', 'Anzahl Bäume', 'i'], ['schild', 'Ortsschild', 'b'], ['ort', 'Ortsname', 't'], ['enden', 'Enden', 'e']],
 };
-const STANDARD = {gerade: {L: 144, gel: 0, enden: 'f-m'}, kurve: {R: 182, W: 45, enden: 'f-m'}, weiche: {art: 'einseitig', L: 144, R: 182, W: 45, enden: 'f-m'},
+const STANDARD = {gerade: {L: 144, gel: 0, enden: 'f-m'}, kurve: {R: 182, W: 45, enden: 'f-m'}, flexi: {L: 216, W: 45, enden: 'f-m'}, weiche: {art: 'einseitig', L: 144, R: 182, W: 45, enden: 'f-m'},
   kreuzung: {L: 144, W: 90, enden: 'f-m'}, rampe: {L: 216, h: 64, voll: 1, enden: 'f-m'}, pfeiler: {h: 64},
   drehscheibe: {n: 8, Rp: 90, enden: 'f'}, garage: {L: 216, breite: 64, hoehe: 78, enden: 'f'}, bahnhof: {L: 216, tiefe: 50, hoehe: 24, haus: 1, hb: 72, ht: 36, hh: 44, schraege: 30, baeume: 2, schild: 1, ort: 'Holzhausen', enden: 'f-m'},
   uebergang: {L: 144, strasse: 56, rampe: 40, enden: 'f-m'}};
@@ -1093,6 +1187,7 @@ function teilFelder() {
   $('t-typ').value = s.typ; $('t-name').value = s.name || '';
   $('t-felder').innerHTML = FELDER[s.typ].map(([k, l, a]) => {
     if (a === 'n') return `<label class="feld">${l}<input type="number" step="0.5" id="tf-${k}" value="${s[k]}"></label>`;
+    if (a === 'w') return `<label class="feld">${l}<input type="number" step="1" id="tf-${k}" value="${+s[k] || 0}"></label>`;
     if (a === 'b') return `<label class="feld">${l}<select id="tf-${k}"><option value="0">nein</option><option value="1"${s[k] ? ' selected' : ''}>ja</option></select></label>`;
     if (a === 'i') return `<label class="feld">${l}<input type="number" step="1" min="0" id="tf-${k}" value="${+s[k] || 0}"></label>`;
     if (a === 't') return `<label class="feld">${l}<input type="text" maxlength="24" id="tf-${k}" value="${esc(s[k] || '')}"></label>`;
@@ -1104,8 +1199,9 @@ function teilFelder() {
 }
 function teilLesen() {
   const s = {...teilSpec, typ: $('t-typ').value, name: $('t-name').value.trim() || 'Eigenes Teil'};
-  FELDER[s.typ].forEach(([k, , a]) => { const v = $('tf-' + k).value; s[k] = a === 'n' ? Math.max(0.5, +v || 0) : a === 'i' ? Math.max(0, Math.round(+v || 0)) : (a === 'b' || a === 'g') ? +v : a === 't' ? v.trim().slice(0, 24) : v; });
+  FELDER[s.typ].forEach(([k, , a]) => { const v = $('tf-' + k).value; s[k] = a === 'w' ? (+v || 0) : a === 'n' ? Math.max(0.5, +v || 0) : a === 'i' ? Math.max(0, Math.round(+v || 0)) : (a === 'b' || a === 'g') ? +v : a === 't' ? v.trim().slice(0, 24) : v; });
   if (s.typ === 'kurve' || s.typ === 'weiche') s.W = Math.min(180, s.W);
+  if (s.typ === 'flexi') { s.L = Math.max(2 * FLEXI.e + 2 * FLEXI.q, s.L); const mx = flexiMass(s).wmax; s.W = Math.max(-mx, Math.min(mx, s.W)); }
   if (s.typ === 'drehscheibe') { s.n = Math.min(24, Math.max(2, Math.round(s.n))); s.Rp = Math.max(40, s.Rp); }
   if (s.typ === 'garage') { s.breite = Math.max(M.B + 4, s.breite); s.hoehe = Math.max(30, s.hoehe); s.L = Math.max(80, s.L); }
   if (s.typ === 'bahnhof') {
@@ -1138,7 +1234,7 @@ $('t-zub').addEventListener('click', e => {
   const sp = zubSpec(teilSpec, zubehoer(teilSpec)[+b.dataset.z]);
   speichereDatei(dateiname(sp), stlDaten(sp).buffer, 'm-teil');
 });
-$('t-stl').onclick = () => { teilSpec = teilLesen(); speichereDatei(dateiname(teilSpec), stlDaten(teilSpec).buffer, 'm-teil'); };
+$('t-stl').onclick = () => { teilSpec = teilLesen(); const sp = teilSpec.typ === 'flexi' ? {...teilSpec, W: 0} : teilSpec; speichereDatei(dateiname(sp), stlDaten(sp).buffer, 'm-teil'); };
 $('t-katalog').onclick = () => {
   const s = teilLesen(); const m = $('m-teil');
   if (s.typ === 'pfeiler') { m.textContent = 'Pfeiler setzt die Strecke von selbst unter erhöhte Stellen.'; m.classList.add('an'); return; }
@@ -1179,7 +1275,7 @@ function laden() {
 const gab = laden();
 massFelder(); katalogZeigen(); vorlagenListe();
 if (!gab) beispiel();
-fetch('schrift.json?v=2').then(r => r.ok ? r.json() : null).then(j => {
+fetch('schrift.json?v=3').then(r => r.ok ? r.json() : null).then(j => {
   if (!j) return; SCHRIFT = new Font(j);
   if (drei.an) { if (tab === 'teil') dreiTeil(false); else dreiStrecke(false); }
   stueckliste();
@@ -1187,7 +1283,7 @@ fetch('schrift.json?v=2').then(r => r.ok ? r.json() : null).then(j => {
 groesse(); allesZeigen();
 }
 </script>
-<p id="version" style="position:fixed;right:6px;bottom:2px;margin:0;font-size:11px;opacity:.5;pointer-events:none">Version 2</p>
+<p id="version" style="position:fixed;right:6px;bottom:2px;margin:0;font-size:11px;opacity:.5;pointer-events:none">Version 3</p>
 <script>
 if ('serviceWorker' in navigator) {
   const hatte = !!navigator.serviceWorker.controller;
